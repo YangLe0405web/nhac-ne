@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { differenceInCalendarDays } from 'date-fns';
 import {
   Backpack,
+  Bell,
   Calendar,
   Check,
   ClipboardList,
+  Clock,
   Compass,
   Link2,
   MapPin,
@@ -55,6 +57,8 @@ interface SharedListsViewProps {
       listType: SharedListType;
       location: string;
       eventDate: string | null;
+      eventTime: string | null;
+      remindOffsetMin: number | null;
       eventNote: string;
     }
   ) => Promise<void>;
@@ -70,6 +74,14 @@ interface SharedListsViewProps {
   onCopyInvite: (link: string) => void;
   onOpenLogin: () => void;
 }
+
+const GROUP_REMIND_OPTIONS: { value: number | null; label: string }[] = [
+  { value: null, label: 'Không nhắc' },
+  { value: 0, label: 'Đúng giờ' },
+  { value: 30, label: '30 phút' },
+  { value: 60, label: '1 tiếng' },
+  { value: 1440, label: 'Trước 1 ngày' },
+];
 
 const PACKING_SUGGESTIONS = [
   'CCCD / Giấy tờ',
@@ -127,6 +139,8 @@ export function SharedListsView({
   const [editType, setEditType] = useState<SharedListType>('general');
   const [editLocation, setEditLocation] = useState('');
   const [editDate, setEditDate] = useState('');
+  const [editTime, setEditTime] = useState('');
+  const [editRemind, setEditRemind] = useState<number | null>(null);
   const [editNote, setEditNote] = useState('');
 
   const selectedList = lists.find((l) => l.id === selectedListId) ?? null;
@@ -137,6 +151,8 @@ export function SharedListsView({
       setEditType(selectedList.listType);
       setEditLocation(selectedList.location);
       setEditDate(selectedList.eventDate ?? '');
+      setEditTime(selectedList.eventTime ?? '');
+      setEditRemind(selectedList.remindOffsetMin);
       setEditNote(selectedList.eventNote ?? '');
       // Nếu là nhóm Đi chơi thì mở mặc định tab Địa điểm, ngược lại mở Công việc
       setActiveSection(selectedList.listType === 'trip' ? 'place' : 'task');
@@ -215,6 +231,8 @@ export function SharedListsView({
       listType: editType,
       location: editType === 'trip' ? editLocation : '',
       eventDate: editDate || null,
+      eventTime: editDate && editTime ? editTime : null,
+      remindOffsetMin: editDate && editTime ? editRemind : null,
       eventNote: editNote,
     });
     setShowSettings(false);
@@ -572,7 +590,16 @@ export function SharedListsView({
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFEDFD] dark:bg-[#2B2650] px-2.5 py-1 text-[12px] font-semibold text-[#4335C9] dark:text-[#C4BDFF]">
                     <Calendar className="h-3.5 w-3.5" />
                     {formatShortDateButton(selectedList.eventDate)}
+                    {selectedList.eventTime ? ` · ${selectedList.eventTime}` : ''}
                   </span>
+                  {selectedList.remindOffsetMin !== null && selectedList.eventTime && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-[#EFEDFD] dark:bg-[#2B2650] px-2.5 py-1 text-[12px] font-semibold text-[#4335C9] dark:text-[#C4BDFF]">
+                      <Bell className="h-3.5 w-3.5" />
+                      {GROUP_REMIND_OPTIONS.find(
+                        (o) => o.value === selectedList.remindOffsetMin
+                      )?.label ?? 'Nhắc nhóm'}
+                    </span>
+                  )}
                   <span className="rounded-full bg-[#FFF1E6] dark:bg-[#3A2617] px-2.5 py-1 text-[12px] font-semibold text-[#B4500F] dark:text-[#FFB07A]">
                     {formatCountdown(selectedList.eventDate)}
                   </span>
@@ -668,23 +695,72 @@ export function SharedListsView({
                   </div>
                 )}
 
-                <div className="flex items-center gap-2 rounded-[12px] border border-[#E4E2EE] dark:border-[#34324A] bg-[#F9F8FC] dark:bg-[#171622] px-3 h-[44px]">
-                  <Calendar className="h-4 w-4 text-[#5B4FE0] dark:text-[#C4BDFF] flex-none" />
-                  <input
-                    type="date"
-                    value={editDate}
-                    onChange={(e) => setEditDate(e.target.value)}
-                    className="min-w-0 flex-1 border-0 bg-transparent text-[13px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8] outline-none"
-                  />
-                  {editDate && (
-                    <button
-                      type="button"
-                      onClick={() => setEditDate('')}
-                      className="border-0 bg-transparent text-[12px] font-semibold text-[#5B4FE0] dark:text-[#C4BDFF]"
-                    >
-                      Xoá
-                    </button>
-                  )}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="flex items-center gap-1.5 rounded-[12px] border border-[#E4E2EE] dark:border-[#34324A] bg-[#F9F8FC] dark:bg-[#171622] px-2.5 h-[44px]">
+                    <Calendar className="h-4 w-4 text-[#5B4FE0] dark:text-[#C4BDFF] flex-none" />
+                    <input
+                      type="date"
+                      value={editDate}
+                      onChange={(e) => {
+                        setEditDate(e.target.value);
+                        if (!e.target.value) {
+                          setEditTime('');
+                          setEditRemind(null);
+                        }
+                      }}
+                      className="min-w-0 flex-1 border-0 bg-transparent text-[12px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8] outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 rounded-[12px] border border-[#E4E2EE] dark:border-[#34324A] bg-[#F9F8FC] dark:bg-[#171622] px-2.5 h-[44px]">
+                    <Clock className="h-4 w-4 text-[#5B4FE0] dark:text-[#C4BDFF] flex-none" />
+                    <input
+                      type="time"
+                      disabled={!editDate}
+                      value={editTime}
+                      onChange={(e) => {
+                        setEditTime(e.target.value);
+                        if (e.target.value && editRemind === null) {
+                          setEditRemind(60);
+                        }
+                      }}
+                      className="min-w-0 flex-1 border-0 bg-transparent text-[12px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8] outline-none disabled:opacity-40"
+                    />
+                  </div>
+                </div>
+
+                {/* Cài đặt thông báo nhắc cả nhóm */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="flex items-center gap-1.5 text-[12px] font-semibold text-[#4A475C] dark:text-[#C4C1D6]">
+                    <Bell className="h-3.5 w-3.5 text-[#5B4FE0] dark:text-[#C4BDFF]" />
+                    Thông báo nhắc cả nhóm
+                    {(!editDate || !editTime) && (
+                      <span className="font-normal text-[#8A8798]">(chọn ngày &amp; giờ)</span>
+                    )}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {GROUP_REMIND_OPTIONS.map((opt) => {
+                      const canPick = Boolean(editDate && editTime);
+                      const on = canPick
+                        ? editRemind === opt.value
+                        : opt.value === null;
+                      return (
+                        <button
+                          key={String(opt.value)}
+                          type="button"
+                          disabled={!canPick && opt.value !== null}
+                          onClick={() => setEditRemind(opt.value)}
+                          className={`h-[32px] rounded-full px-2.5 text-[12px] font-semibold disabled:opacity-40 ${
+                            on
+                              ? 'border border-[#5B4FE0] bg-[#5B4FE0] dark:bg-[#6A5CF5] text-white'
+                              : 'border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#171622] text-[#1C1B29] dark:text-[#F2F1F8]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <textarea

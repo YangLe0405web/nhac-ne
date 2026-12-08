@@ -12,6 +12,8 @@ export interface SharedList {
   listType: SharedListType;
   location: string;
   eventDate: string | null; // YYYY-MM-DD
+  eventTime: string | null; // HH:mm
+  remindOffsetMin: number | null;
   eventNote: string;
   createdAt: string;
 }
@@ -55,7 +57,7 @@ export function useSharedLists(
       const { data, error } = await supabase
         .from('shared_lists')
         .select(
-          'id, name, owner_id, invite_code, list_type, location, event_date, event_note, created_at'
+          'id, name, owner_id, invite_code, list_type, location, event_date, event_time, remind_offset_min, event_note, created_at'
         )
         .order('created_at', { ascending: true });
 
@@ -68,6 +70,11 @@ export function useSharedLists(
         listType: (row.list_type === 'trip' ? 'trip' : 'general') as SharedListType,
         location: (row.location as string | null) ?? '',
         eventDate: (row.event_date as string | null) ?? null,
+        eventTime: row.event_time ? String(row.event_time).slice(0, 5) : null,
+        remindOffsetMin:
+          typeof row.remind_offset_min === 'number'
+            ? row.remind_offset_min
+            : null,
         eventNote: (row.event_note as string | null) ?? '',
         createdAt: row.created_at as string,
       }));
@@ -198,12 +205,12 @@ export function useSharedLists(
           event_date: eventDate || null,
         })
         .select(
-          'id, name, owner_id, invite_code, list_type, location, event_date, event_note, created_at'
+          'id, name, owner_id, invite_code, list_type, location, event_date, event_time, remind_offset_min, event_note, created_at'
         )
         .single();
       if (error) {
         onNotify?.(
-          'Không tạo được nhóm. Hãy chạy SQL 006_shared_trip_places.sql trên Supabase trước nhé.'
+          'Không tạo được nhóm. Hãy chạy SQL 007_shared_list_reminders.sql trên Supabase trước nhé.'
         );
         return;
       }
@@ -215,6 +222,11 @@ export function useSharedLists(
         listType: (data.list_type === 'trip' ? 'trip' : 'general') as SharedListType,
         location: (data.location as string | null) ?? '',
         eventDate: (data.event_date as string | null) ?? null,
+        eventTime: data.event_time ? String(data.event_time).slice(0, 5) : null,
+        remindOffsetMin:
+          typeof data.remind_offset_min === 'number'
+            ? data.remind_offset_min
+            : null,
         eventNote: (data.event_note as string | null) ?? '',
         createdAt: data.created_at as string,
       };
@@ -233,10 +245,15 @@ export function useSharedLists(
         listType: SharedListType;
         location: string;
         eventDate: string | null;
+        eventTime: string | null;
+        remindOffsetMin: number | null;
         eventNote: string;
       }
     ) => {
       if (!supabase) return;
+      const normalizedTime = patch.eventDate && patch.eventTime ? patch.eventTime : null;
+      const normalizedRemind = normalizedTime ? patch.remindOffsetMin : null;
+
       const { error } = await supabase
         .from('shared_lists')
         .update({
@@ -244,12 +261,14 @@ export function useSharedLists(
           list_type: patch.listType,
           location: patch.location.trim(),
           event_date: patch.eventDate || null,
+          event_time: normalizedTime,
+          remind_offset_min: normalizedRemind,
           event_note: patch.eventNote.trim(),
         })
         .eq('id', listId);
 
       if (error) {
-        onNotify?.('Chưa lưu được cài đặt nhóm. Hãy chạy SQL 006 trên Supabase nhé.');
+        onNotify?.('Chưa lưu được cài đặt nhóm. Hãy chạy SQL 007 trên Supabase nhé.');
         return;
       }
 
@@ -262,12 +281,14 @@ export function useSharedLists(
                 listType: patch.listType,
                 location: patch.location.trim(),
                 eventDate: patch.eventDate || null,
+                eventTime: normalizedTime,
+                remindOffsetMin: normalizedRemind,
                 eventNote: patch.eventNote.trim(),
               }
             : l
         )
       );
-      onNotify?.('Đã cập nhật thông tin nhóm!');
+      onNotify?.('Đã cập nhật thông tin & thông báo nhóm!');
     },
     [onNotify]
   );

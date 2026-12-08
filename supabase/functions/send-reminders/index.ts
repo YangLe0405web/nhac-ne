@@ -231,57 +231,111 @@ Deno.serve(async (req: Request) => {
   }
 
   const tasks = (dueTasks ?? []) as DueTaskRow[];
-  if (tasks.length === 0) {
-    return jsonResponse({ ok: true, processed: 0, sent: 0, removed: 0 });
-  }
-
-  // Gom danh sách user_id cần gửi để query push_subscriptions chỉ 1 lần
-  const userIds = Array.from(new Set(tasks.map((t) => t.user_id)));
-  const { data: allSubs, error: subsErr } = await supabaseAdmin
-    .from('push_subscriptions')
-    .select('id, user_id, endpoint, p256dh, auth')
-    .in('user_id', userIds);
-
-  if (subsErr) {
-    return jsonResponse({ error: subsErr.message }, 500);
-  }
-
-  const subsByUser = new Map<string, PushSubscriptionRow[]>();
-  for (const sub of (allSubs ?? []) as PushSubscriptionRow[]) {
-    const arr = subsByUser.get(sub.user_id) ?? [];
-    arr.push(sub);
-    subsByUser.set(sub.user_id, arr);
-  }
-
   let totalSent = 0;
   let totalRemoved = 0;
 
-  for (const task of tasks) {
-    const userSubs = subsByUser.get(task.user_id) ?? [];
-    if (userSubs.length > 0) {
-      const shortTime = task.time ? task.time.slice(0, 5) : '';
-      const res = await sendToSubscriptions(userSubs, {
-        title: task.title,
-        body: shortTime
-          ? `Nhắc việc lúc ${shortTime} · Nhắc Nè`
-          : 'Đã đến giờ làm việc này · Nhắc Nè',
-        taskId: task.id,
-        date: task.date,
-        time: shortTime,
-      });
-      totalSent += res.sent;
-      totalRemoved += res.removed;
+  if (tasks.length > 0) {
+    // Gom danh sách user_id cần gửi để query push_subscriptions chỉ 1 lần
+    const userIds = Array.from(new Set(tasks.map((t) => t.user_id)));
+    const { data: allSubs, error: subsErr } = await supabaseAdmin
+      .from('push_subscriptions')
+      .select('id, user_id, endpoint, p256dh, auth')
+      .in('user_id', userIds);
+
+    if (subsErr) {
+      return jsonResponse({ error: subsErr.message }, 500);
     }
 
-    await supabaseAdmin
-      .from('tasks')
-      .update({ reminded: true })
-      .eq('id', task.id);
+    const subsByUser = new Map<string, PushSubscriptionRow[]>();
+    for (const sub of (allSubs ?? []) as PushSubscriptionRow[]) {
+      const arr = subsByUser.get(sub.user_id) ?? [];
+      arr.push(sub);
+      subsByUser.set(sub.user_id, arr);
+    }
+
+    for (const task of tasks) {
+      const userSubs = subsByUser.get(task.user_id) ?? [];
+      if (userSubs.length > 0) {
+        const shortTime = task.time ? task.time.slice(0, 5) : '';
+        const res = await sendToSubscriptions(userSubs, {
+          title: task.title,
+          body: shortTime
+            ? `Nhắc việc lúc ${shortTime} · Nhắc Nè`
+            : 'Đã đến giờ làm việc này · Nhắc Nè',
+          taskId: task.id,
+          date: task.date,
+          time: shortTime,
+        });
+        totalSent += res.sent;
+        totalRemoved += res.removed;
+      }
+
+      await supabaseAdmin
+        .from('tasks')
+        .update({ reminded: true })
+        .eq('id', task.id);
+    }
+  }
+
+  // Quét thêm sự kiện nhóm chung đến giờ nhắc (gửi tới toàn bộ thành viên trong nhóm)
+  let sharedProcessed = 0;
+  const { data: dueShared } = await supabaseAdmin
+    .from('shared_lists')
+    .select('id, name, location, event_date, event_time')
+    .eq('reminded', false)
+    .not('remind_at', 'is', null)
+    .lte('remind_at', nowIso)
+    .limit(50);
+
+  if (dueShared && dueShared.length > 0) {
+    for (const grp of dueShared as {
+      id: string;
+      name: string;
+      location: string | null;
+      event_date: string | null;
+      event_time: string | null;
+    }[]) {
+      const { data: memberRows } = await supabaseAdmin
+        .from('shared_list_members')
+        .select('user_id')
+        .eq('list_id', grp.id);
+
+      const memberIds = (memberRows ?? []).map((m: { user_id: string }) => m.user_id);
+      if (memberIds.length > 0) {
+        const { data: memberSubs } = await supabaseAdmin
+          .from('push_subscriptions')
+          .select('id, user_id, endpoint, p256dh, auth')
+          .in('user_id', memberIds);
+
+        if (memberSubs && memberSubs.length > 0) {
+          const shortTime = grp.event_time ? grp.event_time.slice(0, 5) : '';
+          const locText = grp.location ? ` tại ${grp.location}` : '';
+          const res = await sendToSubscriptions(
+            memberSubs as PushSubscriptionRow[],
+            {
+              title: `${grp.name} 🎉`,
+              body: shortTime
+                ? `Sự kiện nhóm lúc ${shortTime}${locText} · Nhắc Nè`
+                : `Sắp diễn ra sự kiện nhóm${locText} · Nhắc Nè`,
+              date: grp.event_date ?? undefined,
+            }
+          );
+          totalSent += res.sent;
+          totalRemoved += res.removed;
+        }
+      }
+
+      await supabaseAdmin
+        .from('shared_lists')
+        .update({ reminded: true })
+        .eq('id', grp.id);
+      sharedProcessed += 1;
+    }
   }
 
   return jsonResponse({
     ok: true,
-    processed: tasks.length,
+    processed: tasks.length + sharedProcessed,
     sent: totalSent,
     removed: totalRemoved,
   });
