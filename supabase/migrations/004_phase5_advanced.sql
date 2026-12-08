@@ -44,10 +44,10 @@ create index if not exists idx_shared_members_user on public.shared_list_members
 create index if not exists idx_shared_items_list on public.shared_list_items(list_id);
 
 -- Cấp quyền bảng cho role authenticated
-grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.shared_lists to authenticated;
-grant select, insert, update, delete on public.shared_list_members to authenticated;
-grant select, insert, update, delete on public.shared_list_items to authenticated;
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.shared_lists to authenticated, service_role;
+grant select, insert, update, delete on public.shared_list_members to authenticated, service_role;
+grant select, insert, update, delete on public.shared_list_items to authenticated, service_role;
 
 -- Hàm helper kiểm tra thành viên (SECURITY DEFINER để tránh đệ quy RLS)
 create or replace function public.is_shared_list_member(p_list_id uuid)

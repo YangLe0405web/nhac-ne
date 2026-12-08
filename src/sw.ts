@@ -8,6 +8,7 @@ interface SWNotificationAction {
 interface SWNotificationOptions extends NotificationOptions {
   actions?: SWNotificationAction[];
   renotify?: boolean;
+  vibrate?: number[];
 }
 
 interface SWPushEvent extends Event {
@@ -83,10 +84,12 @@ self.addEventListener('push', (event: SWPushEvent) => {
   const title = payload.title || 'Nhắc Nè';
   const options: SWNotificationOptions = {
     body: payload.body || 'Đã đến giờ thực hiện công việc này',
-    icon: '/icon.svg',
-    badge: '/icon.svg',
+    icon: '/pwa-192x192.png',
+    badge: '/pwa-192x192.png',
     tag: payload.taskId ? `task-${payload.taskId}` : 'nhac-ne-general',
     renotify: true,
+    requireInteraction: true,
+    vibrate: [300, 150, 300, 150, 500],
     data: {
       taskId: payload.taskId ?? null,
       date: payload.date ?? null,

@@ -131,10 +131,10 @@ create trigger trg_compute_task_remind_at
 
 -- 6. CẤP QUYỀN BẢNG CHO ROLE authenticated + BẬT ROW LEVEL SECURITY (RLS)
 -- RLS đảm bảo mỗi người chỉ đọc/ghi dữ liệu của chính mình.
-grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.profiles to authenticated;
-grant select, insert, update, delete on public.categories to authenticated;
-grant select, insert, update, delete on public.tasks to authenticated;
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.profiles to authenticated, service_role;
+grant select, insert, update, delete on public.categories to authenticated, service_role;
+grant select, insert, update, delete on public.tasks to authenticated, service_role;
 
 alter table public.profiles enable row level security;
 alter table public.categories enable row level security;

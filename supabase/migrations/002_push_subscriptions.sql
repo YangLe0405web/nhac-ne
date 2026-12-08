@@ -17,8 +17,8 @@ create index if not exists idx_push_subscriptions_user_id
   on public.push_subscriptions(user_id);
 
 -- Cấp quyền bảng cho role authenticated + Bật Row Level Security
-grant usage on schema public to authenticated;
-grant select, insert, update, delete on public.push_subscriptions to authenticated;
+grant usage on schema public to authenticated, service_role;
+grant select, insert, update, delete on public.push_subscriptions to authenticated, service_role;
 
 alter table public.push_subscriptions enable row level security;
 

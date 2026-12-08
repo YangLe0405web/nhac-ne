@@ -127,12 +127,32 @@ export async function sendTestPushNotification(): Promise<void> {
     throw new Error('Chưa cấu hình Supabase.');
   }
 
+  const { data: sessionData } = await supabase.auth.getSession();
+  const accessToken = sessionData.session?.access_token;
+  if (!accessToken) {
+    throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại nhé.');
+  }
+
   const { data, error } = await supabase.functions.invoke('send-reminders', {
     body: { mode: 'test' },
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
   });
 
   if (error) {
-    throw new Error(error.message || 'Không thể gửi thông báo thử.');
+    // Đọc chi tiết lỗi JSON từ Edge Function thay vì chỉ hiện "non-2xx status code"
+    let detail = error.message || 'Không thể gửi thông báo thử.';
+    try {
+      const ctx = (error as { context?: Response }).context;
+      if (ctx) {
+        const errJson = (await ctx.json()) as { error?: string };
+        if (errJson?.error) detail = errJson.error;
+      }
+    } catch {
+      // ignore parse error
+    }
+    throw new Error(detail);
   }
 
   if (data && typeof data === 'object' && 'error' in data) {

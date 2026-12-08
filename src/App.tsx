@@ -439,6 +439,7 @@ export function App() {
             memberCount={shared.memberCount}
             onSelectList={shared.setSelectedListId}
             onCreateList={shared.createList}
+            onUpdateListSettings={shared.updateListSettings}
             onJoinByCode={shared.joinByCode}
             onAddItem={shared.addItem}
             onToggleItem={shared.toggleItem}
