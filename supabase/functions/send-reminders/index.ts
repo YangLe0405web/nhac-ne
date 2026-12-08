@@ -55,21 +55,26 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'Method not allowed' }, 405);
   }
 
-  const supabaseUrl = Deno.env.get('SUPABASE_URL');
-  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY');
-  const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY');
-  const vapidSubject =
-    Deno.env.get('VAPID_SUBJECT') ?? 'mailto:nhacne@example.com';
+  try {
+    const supabaseUrl = Deno.env.get('SUPABASE_URL')?.trim();
+    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')?.trim();
+    const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY')?.trim();
+    const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY')?.trim();
+    const rawSubject =
+      Deno.env.get('VAPID_SUBJECT')?.trim() || 'mailto:nhacne@example.com';
+    const vapidSubject =
+      rawSubject.startsWith('mailto:') || rawSubject.startsWith('https://')
+        ? rawSubject
+        : `mailto:${rawSubject}`;
 
-  if (!supabaseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey) {
-    return jsonResponse(
-      { error: 'Thiếu biến môi trường VAPID hoặc Supabase secrets.' },
-      500
-    );
-  }
+    if (!supabaseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey) {
+      return jsonResponse(
+        { error: 'Thiếu biến môi trường VAPID hoặc Supabase secrets.' },
+        500
+      );
+    }
 
-  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+    webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
   const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false },
@@ -280,4 +285,9 @@ Deno.serve(async (req: Request) => {
     sent: totalSent,
     removed: totalRemoved,
   });
+  } catch (err: unknown) {
+    console.error('Unhandled error in send-reminders:', err);
+    const msg = err instanceof Error ? err.message : String(err);
+    return jsonResponse({ error: msg }, 500);
+  }
 });
