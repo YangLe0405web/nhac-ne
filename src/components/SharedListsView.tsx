@@ -111,6 +111,7 @@ export function SharedListsView({
   const [newListDate, setNewListDate] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [showCreateBox, setShowCreateBox] = useState(false);
+  const [showJoinBox, setShowJoinBox] = useState(false);
 
   const [activeSection, setActiveSection] = useState<SharedItemSection>('task');
   const [newItemTitle, setNewItemTitle] = useState('');
@@ -191,12 +192,12 @@ export function SharedListsView({
     e.preventDefault();
     if (!joinCode.trim()) return;
     const raw = joinCode.trim();
-    const extracted = raw.includes('join=')
-      ? new URL(raw).searchParams.get('join') ?? raw
-      : raw;
+    const match = raw.match(/[?&]join=([^&#]+)/i);
+    const extracted = match ? decodeURIComponent(match[1]) : raw;
     const ok = await onJoinByCode(extracted);
     if (ok) {
       setJoinCode('');
+      setShowJoinBox(false);
       setShowCreateBox(false);
     }
   };
@@ -235,11 +236,10 @@ export function SharedListsView({
       : activeSection === 'packing'
         ? packingItems
         : taskItems;
-  const doneInSection = visibleItems.filter((i) => i.done).length;
 
   return (
     <div className="flex flex-col pt-5 pb-6">
-      <header className="flex items-center justify-between">
+      <header className="flex items-center justify-between gap-2">
         <div>
           <span className="text-[14px] font-medium text-[#6B6880] dark:text-[#A3A0B8]">
             Cùng bạn bè
@@ -248,15 +248,64 @@ export function SharedListsView({
             Danh sách chung
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreateBox((v) => !v)}
-          aria-label="Tạo hoặc tham gia danh sách"
-          className="flex h-[44px] w-[44px] items-center justify-center rounded-[14px] border-0 bg-[#5B4FE0] dark:bg-[#6A5CF5] text-white"
-        >
-          <Plus className="h-5 w-5" strokeWidth={2.4} />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShowJoinBox((v) => !v);
+              setShowCreateBox(false);
+            }}
+            className={`flex h-[44px] items-center gap-1.5 rounded-[14px] px-3 text-[13px] font-semibold ${
+              showJoinBox
+                ? 'border-0 bg-[#1C1B29] text-white dark:bg-[#F2F1F8] dark:text-[#121119]'
+                : 'border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#1E1D29] text-[#5B4FE0] dark:text-[#C4BDFF]'
+            }`}
+          >
+            <UserPlus className="h-4 w-4" />
+            Nhập mã
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowCreateBox((v) => !v);
+              setShowJoinBox(false);
+            }}
+            aria-label="Tạo nhóm mới"
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-[14px] border-0 bg-[#5B4FE0] dark:bg-[#6A5CF5] text-white"
+          >
+            <Plus className="h-5 w-5" strokeWidth={2.4} />
+          </button>
+        </div>
       </header>
+
+      {/* Khung nhập mã mời riêng biệt, bấm nút "Nhập mã" là mở ngay */}
+      {showJoinBox && (
+        <form
+          onSubmit={handleJoin}
+          className="mt-4 flex flex-col gap-2.5 rounded-[20px] bg-white dark:bg-[#1E1D29] p-4 shadow-[0_1px_2px_rgba(28,27,41,0.06)]"
+        >
+          <span className="text-[13px] font-bold text-[#1C1B29] dark:text-[#F2F1F8]">
+            Tham gia nhóm bằng mã mời hoặc link
+          </span>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              autoFocus
+              value={joinCode}
+              onChange={(e) => setJoinCode(e.target.value)}
+              placeholder="Nhập mã 10 ký tự hoặc dán link mời..."
+              className="h-[44px] min-w-0 flex-1 rounded-[14px] border border-[#5B4FE0] bg-[#F9F8FC] dark:bg-[#171622] px-3 text-[14px] text-[#1C1B29] dark:text-[#F2F1F8] outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!joinCode.trim()}
+              className="h-[44px] rounded-[14px] border-0 bg-[#5B4FE0] dark:bg-[#6A5CF5] px-4 text-[13px] font-bold text-white disabled:opacity-45"
+            >
+              Vào nhóm
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Form tạo mới (có chọn loại Đi chơi / Nhóm chung + Vị trí + Ngày) */}
       {(showCreateBox || lists.length === 0) && (
@@ -422,7 +471,15 @@ export function SharedListsView({
                   {selectedList.name}
                 </h2>
                 <p className="mt-0.5 mb-0 text-[12px] text-[#6B6880] dark:text-[#A3A0B8]">
-                  {memberCount} thành viên · {doneInSection}/{visibleItems.length} xong
+                  {memberCount} thành viên · Mã:{' '}
+                  <button
+                    type="button"
+                    onClick={() => onCopyInvite(selectedList.inviteCode)}
+                    className="border-0 bg-transparent p-0 font-mono font-bold text-[#5B4FE0] dark:text-[#C4BDFF] underline"
+                    title="Bấm để sao chép mã mời"
+                  >
+                    {selectedList.inviteCode}
+                  </button>
                 </p>
               </div>
 

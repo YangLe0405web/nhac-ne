@@ -33,6 +33,17 @@ import type { ActiveTab, CreateTaskInput, Task } from './types/task';
 
 const PUSH_PROMPT_DISMISSED_KEY = 'nhacne_push_prompt_dismissed_v1';
 const ONBOARDING_DONE_KEY = 'nhacne_onboarding_done_v1';
+const PENDING_JOIN_KEY = 'nhacne_pending_join_v1';
+
+// Lưu mã mời từ URL ngay cả trước khi người dùng đăng nhập OAuth
+try {
+  const initialJoin = new URLSearchParams(window.location.search).get('join');
+  if (initialJoin && initialJoin.trim()) {
+    localStorage.setItem(PENDING_JOIN_KEY, initialJoin.trim());
+  }
+} catch {
+  // ignore
+}
 
 function hasSeenOnboarding(): boolean {
   try {
@@ -162,17 +173,31 @@ export function App() {
     }
   }, []);
 
-  // Xử lý link mời danh sách chung: /?join=INVITE_CODE
+  // Xử lý link mời danh sách chung: /?join=INVITE_CODE (giữ lại được qua cả luồng đăng nhập Google)
   const handledJoinRef = useRef(false);
   useEffect(() => {
     if (!user || handledJoinRef.current) return;
     const params = new URLSearchParams(window.location.search);
-    const joinCode = params.get('join');
+    let joinCode = params.get('join');
+    if (!joinCode) {
+      try {
+        joinCode = localStorage.getItem(PENDING_JOIN_KEY);
+      } catch {
+        joinCode = null;
+      }
+    }
     if (joinCode) {
       handledJoinRef.current = true;
+      try {
+        localStorage.removeItem(PENDING_JOIN_KEY);
+      } catch {
+        // ignore
+      }
       setActiveTab('shared');
       void shared.joinByCode(joinCode);
-      window.history.replaceState({}, '', '/');
+      if (params.has('join')) {
+        window.history.replaceState({}, '', '/');
+      }
     }
   }, [user, shared]);
 

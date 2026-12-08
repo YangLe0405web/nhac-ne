@@ -262,18 +262,22 @@ export function useSharedLists(
   const joinByCode = useCallback(
     async (inviteCode: string) => {
       if (!supabase || !userId || !inviteCode.trim()) return false;
+      const cleanedCode = inviteCode.trim().toLowerCase();
       const { data, error } = await supabase.rpc('join_shared_list', {
-        p_invite_code: inviteCode.trim(),
+        p_invite_code: cleanedCode,
       });
       if (error) {
-        onNotify?.(error.message || 'Mã mời không hợp lệ.');
+        onNotify?.(
+          error.message ||
+            'Mã mời không tồn tại hoặc chưa chạy SQL 004_phase5_advanced.sql.'
+        );
         return false;
       }
       await loadLists();
       if (typeof data === 'string') {
         setSelectedListId(data);
       }
-      onNotify?.('Đã tham gia danh sách chung! 🎉');
+      onNotify?.('Đã tham gia nhóm chung thành công! 🎉');
       return true;
     },
     [userId, loadLists, onNotify]
