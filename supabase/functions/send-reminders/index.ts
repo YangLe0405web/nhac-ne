@@ -169,7 +169,42 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ ok: true, ...result });
   }
 
-  // CHẾ ĐỘ 2: Cron chạy mỗi phút -> xác thực bằng CRON_SECRET
+  // CHẾ ĐỘ 2: Nhắc lên kế hoạch tuần (20:00 Chủ nhật giờ VN = 13:00 UTC)
+  if (mode === 'weekly-plan') {
+    const expectedSecret = Deno.env.get('CRON_SECRET') ?? '';
+    const providedSecret = req.headers.get('x-cron-secret') ?? '';
+    if (!expectedSecret || !timingSafeEqual(providedSecret, expectedSecret)) {
+      return jsonResponse({ error: 'Unauthorized cron request' }, 401);
+    }
+
+    const { data: profiles, error: profErr } = await supabaseAdmin
+      .from('profiles')
+      .select('id')
+      .eq('weekly_plan_reminder', true);
+
+    if (profErr) return jsonResponse({ error: profErr.message }, 500);
+    const userIds = (profiles ?? []).map((p: { id: string }) => p.id);
+    if (userIds.length === 0) {
+      return jsonResponse({ ok: true, sent: 0, removed: 0 });
+    }
+
+    const { data: subs, error: subsErr } = await supabaseAdmin
+      .from('push_subscriptions')
+      .select('id, user_id, endpoint, p256dh, auth')
+      .in('user_id', userIds);
+
+    if (subsErr) return jsonResponse({ error: subsErr.message }, 500);
+
+    const res = await sendToSubscriptions((subs ?? []) as PushSubscriptionRow[], {
+      title: 'Lên kế hoạch tuần mới chưa? 📅',
+      body: 'Xem lại tuần vừa qua và dời việc còn dở sang tuần mới nhé!',
+      isWeeklyPlan: true,
+    });
+
+    return jsonResponse({ ok: true, mode: 'weekly-plan', ...res });
+  }
+
+  // CHẾ ĐỘ 3: Cron chạy mỗi phút -> xác thực bằng CRON_SECRET
   const expectedSecret = Deno.env.get('CRON_SECRET') ?? '';
   const providedSecret = req.headers.get('x-cron-secret') ?? '';
   if (!expectedSecret || !timingSafeEqual(providedSecret, expectedSecret)) {

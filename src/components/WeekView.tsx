@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { addDays } from 'date-fns';
 import { AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { ArrowRightCircle, ChevronLeft, ChevronRight, Share2, Sparkles } from 'lucide-react';
 import {
   calculateStreak,
   formatWeekDayHeading,
@@ -11,6 +11,7 @@ import {
   getWeekDays,
   toDateString,
 } from '../lib/dateUtils';
+import { formatLunarShort } from '../lib/lunarCalendar';
 import { sortTasksForDay } from '../lib/taskSorting';
 import type { Category, Task } from '../types/task';
 import { TaskCard } from './TaskCard';
@@ -20,9 +21,12 @@ interface WeekViewProps {
   onSelectDate: (dateStr: string) => void;
   tasks: Task[];
   categories: Category[];
+  showLunar: boolean;
   onToggleDone: (task: Task) => void;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
+  onOpenSummary: () => void;
+  onRolloverPending: (pendingTasks: Task[], nextMondayStr: string) => Promise<void>;
 }
 
 export function WeekView({
@@ -30,9 +34,12 @@ export function WeekView({
   onSelectDate,
   tasks,
   categories,
+  showLunar,
   onToggleDone,
   onEdit,
   onDelete,
+  onOpenSummary,
+  onRolloverPending,
 }: WeekViewProps) {
   const today = getTodayDateString();
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
@@ -56,15 +63,22 @@ export function WeekView({
     const dateSet = new Set(weekDays.map((d) => d.dateStr));
     const weekTasks = tasks.filter((t) => dateSet.has(t.date));
     const done = weekTasks.filter((t) => t.done).length;
-    const reminders = weekTasks.filter(
-      (t) => t.time !== null && t.remindOffsetMin !== null && !t.done
+    const pendingTasks = weekTasks.filter((t) => !t.done);
+    const reminders = pendingTasks.filter(
+      (t) => t.time !== null && t.remindOffsetMin !== null
     ).length;
     return {
       done,
       total: weekTasks.length,
       reminders,
+      pendingTasks,
     };
   }, [tasks, weekDays]);
+
+  const nextMondayStr = useMemo(
+    () => toDateString(addDays(weekDays[0].date, 7)),
+    [weekDays]
+  );
 
   const streak = useMemo(() => calculateStreak(tasks, today), [tasks, today]);
 
@@ -132,7 +146,7 @@ export function WeekView({
               aria-selected={isSelected}
               type="button"
               onClick={() => onSelectDate(day.dateStr)}
-              className={`flex h-[76px] flex-col items-center justify-center gap-[3px] rounded-[16px] border-0 p-0 transition-colors ${
+              className={`flex ${showLunar ? 'h-[84px]' : 'h-[74px]'} flex-col items-center justify-center gap-[2px] rounded-[16px] border-0 p-0 transition-colors ${
                 isSelected
                   ? 'bg-[#5B4FE0] dark:bg-[#6A5CF5] text-white'
                   : isToday
@@ -146,7 +160,12 @@ export function WeekView({
               <span className="text-[18px] font-bold leading-none">
                 {day.dayNumber}
               </span>
-              <span className="mt-1 flex h-[6px] items-center gap-[3px]">
+              {showLunar && (
+                <span className="text-[10px] opacity-75">
+                  {formatLunarShort(day.dateStr)}
+                </span>
+              )}
+              <span className="flex h-[6px] items-center gap-[3px]">
                 {dots.map((t) => {
                   const catColor = categoryMap.get(t.categoryId)?.color ?? '#8A8798';
                   return (
@@ -192,6 +211,31 @@ export function WeekView({
           </span>
         </div>
       </section>
+
+      {/* Thanh hành động tuần: Tổng kết tuần & Dời việc còn dở */}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onOpenSummary}
+          className="inline-flex h-[38px] items-center gap-1.5 rounded-full border-0 bg-[#EFEDFD] dark:bg-[#2B2650] px-3.5 text-[12px] font-semibold text-[#4335C9] dark:text-[#C4BDFF]"
+        >
+          <Share2 className="h-3.5 w-3.5" />
+          Tổng kết tuần 🎉
+        </button>
+
+        {weekStats.pendingTasks.length > 0 && (
+          <button
+            type="button"
+            onClick={() =>
+              void onRolloverPending(weekStats.pendingTasks, nextMondayStr)
+            }
+            className="inline-flex h-[38px] items-center gap-1.5 rounded-full border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#1E1D29] px-3.5 text-[12px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]"
+          >
+            <ArrowRightCircle className="h-3.5 w-3.5 text-[#5B4FE0] dark:text-[#C4BDFF]" />
+            Dời {weekStats.pendingTasks.length} việc dở sang tuần sau
+          </button>
+        )}
+      </div>
 
       {/* Tiêu đề ngày đang chọn */}
       <div className="flex items-baseline justify-between pt-[18px] pb-2">

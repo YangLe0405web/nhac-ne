@@ -7,6 +7,7 @@ import {
   formatVietnameseWeekday,
   getTodayDateString,
 } from '../lib/dateUtils';
+import { formatLunarCaption } from '../lib/lunarCalendar';
 import { sortTasksForDay } from '../lib/taskSorting';
 import type { Category, Task } from '../types/task';
 import { TaskCard } from './TaskCard';
@@ -14,6 +15,7 @@ import { TaskCard } from './TaskCard';
 interface TodayViewProps {
   tasks: Task[];
   categories: Category[];
+  showLunar: boolean;
   onToggleDone: (task: Task) => void;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
@@ -22,6 +24,7 @@ interface TodayViewProps {
 export function TodayView({
   tasks,
   categories,
+  showLunar,
   onToggleDone,
   onEdit,
   onDelete,
@@ -67,6 +70,11 @@ export function TodayView({
           <h1 className="m-0 text-[28px] font-bold tracking-[-0.5px] leading-tight text-[#1C1B29] dark:text-[#F2F1F8]">
             {formatVietnameseDayMonth(today)}
           </h1>
+          {showLunar && (
+            <span className="text-[13px] text-[#6B6880] dark:text-[#A3A0B8]">
+              {formatLunarCaption(today)}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 rounded-full bg-[#FFF1E6] dark:bg-[#3A2617] px-3 py-2 text-[13px] font-semibold text-[#B4500F] dark:text-[#FFB07A]">

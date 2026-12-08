@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BottomNav } from './components/BottomNav';
 import { LocalMigrationModal } from './components/LocalMigrationModal';
 import { LoginScreen } from './components/LoginScreen';
@@ -6,15 +6,24 @@ import { OnboardingScreen } from './components/OnboardingScreen';
 import { PushPromptBanner } from './components/PushPromptBanner';
 import { QuickAddBar } from './components/QuickAddBar';
 import { SettingsView } from './components/SettingsView';
+import { SharedListsView } from './components/SharedListsView';
 import { TaskEditSheet } from './components/TaskEditSheet';
 import { TodayView } from './components/TodayView';
 import { UndoToast, type ToastState } from './components/UndoToast';
+import { WeeklySummaryModal } from './components/WeeklySummaryModal';
 import { WeekView } from './components/WeekView';
 import { useAuth } from './hooks/useAuth';
+import { usePreferences } from './hooks/usePreferences';
 import { usePushNotifications } from './hooks/usePushNotifications';
+import { useSharedLists } from './hooks/useSharedLists';
 import { useTasks } from './hooks/useTasks';
 import { useTheme } from './hooks/useTheme';
-import { getTodayDateString } from './lib/dateUtils';
+import {
+  calculateStreak,
+  formatWeekRangeLabel,
+  getTodayDateString,
+  getWeekDays,
+} from './lib/dateUtils';
 import {
   discardLocalData,
   getLocalTaskCount,
@@ -47,6 +56,7 @@ export function App() {
       // ignore
     }
   }, []);
+
   const {
     user,
     loading: authLoading,
@@ -82,6 +92,19 @@ export function App() {
     [showToast]
   );
 
+  const userDisplayName =
+    (user?.user_metadata?.full_name as string | undefined) ||
+    (user?.user_metadata?.name as string | undefined) ||
+    user?.email?.split('@')[0] ||
+    'Bạn';
+
+  const {
+    showLunar,
+    setShowLunar,
+    weeklyPlanReminder,
+    setWeeklyPlanReminder,
+  } = usePreferences(user?.id ?? null);
+
   const {
     repo,
     tasks,
@@ -96,6 +119,8 @@ export function App() {
     deleteCategory,
     clearAllData,
   } = useTasks(user?.id ?? null, notifyMessage);
+
+  const shared = useSharedLists(user?.id ?? null, userDisplayName, notifyMessage);
 
   const {
     supported: pushSupported,
@@ -113,6 +138,7 @@ export function App() {
     getTodayDateString()
   );
   const [editingTask, setEditingTask] = useState<Task | null>(null);
+  const [showSummaryModal, setShowSummaryModal] = useState(false);
 
   // Gợi ý lần đầu bật thông báo khi người dùng đặt giờ nhắc
   const [showPushPrompt, setShowPushPrompt] = useState(false);
@@ -136,7 +162,21 @@ export function App() {
     }
   }, []);
 
-  // Xử lý mở từ thông báo đẩy: /?date=YYYY-MM-DD hoặc /?action=done|snooze&taskId=...
+  // Xử lý link mời danh sách chung: /?join=INVITE_CODE
+  const handledJoinRef = useRef(false);
+  useEffect(() => {
+    if (!user || handledJoinRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const joinCode = params.get('join');
+    if (joinCode) {
+      handledJoinRef.current = true;
+      setActiveTab('shared');
+      void shared.joinByCode(joinCode);
+      window.history.replaceState({}, '', '/');
+    }
+  }, [user, shared]);
+
+  // Xử lý mở từ thông báo đẩy: /?date=YYYY-MM-DD, /?weeklyPlan=1 hoặc /?action=done|snooze&taskId=...
   const handledUrlActionRef = useRef(false);
   useEffect(() => {
     if (handledUrlActionRef.current) return;
@@ -144,6 +184,18 @@ export function App() {
     const dateParam = params.get('date');
     const actionParam = params.get('action');
     const taskIdParam = params.get('taskId');
+    const weeklyPlanParam = params.get('weeklyPlan');
+
+    if (weeklyPlanParam === '1') {
+      handledUrlActionRef.current = true;
+      setActiveTab('week');
+      showToast(
+        { message: 'Lên kế hoạch tuần mới và dời việc còn dở sang tuần sau nhé 📅' },
+        5000
+      );
+      window.history.replaceState({}, '', '/');
+      return;
+    }
 
     if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
       const today = getTodayDateString();
@@ -157,7 +209,7 @@ export function App() {
 
     if (actionParam && taskIdParam) {
       const target = tasks.find((t) => t.id === taskIdParam);
-      if (!target) return; // Đợi tasks load xong
+      if (!target) return;
       handledUrlActionRef.current = true;
 
       if (actionParam === 'done' && !target.done) {
@@ -256,6 +308,49 @@ export function App() {
     [addTask, maybePromptPushPermission, showToast]
   );
 
+  const handleRolloverPending = useCallback(
+    async (pendingTasks: Task[], nextMondayStr: string) => {
+      for (const task of pendingTasks) {
+        await updateTask(task.id, { date: nextMondayStr });
+      }
+      setSelectedWeekDate(nextMondayStr);
+      showToast(
+        { message: `Đã dời ${pendingTasks.length} việc còn dở sang Thứ Hai tuần sau!` },
+        4000
+      );
+    },
+    [updateTask, showToast]
+  );
+
+  // Dữ liệu cho thẻ tổng kết tuần
+  const weeklySummaryData = useMemo(() => {
+    const days = getWeekDays(selectedWeekDate);
+    const dateSet = new Set(days.map((d) => d.dateStr));
+    const weekTasks = tasks.filter((t) => dateSet.has(t.date));
+    const doneTasks = weekTasks.filter((t) => t.done);
+    const catMap = new Map(categories.map((c) => [c.id, c]));
+    const countByCat = new Map<string, { name: string; color: string; count: number }>();
+
+    for (const t of doneTasks) {
+      const cat = catMap.get(t.categoryId);
+      const name = cat?.name ?? 'Khác';
+      const color = cat?.color ?? '#8A8798';
+      const entry = countByCat.get(name) ?? { name, color, count: 0 };
+      entry.count += 1;
+      countByCat.set(name, entry);
+    }
+
+    return {
+      weekRangeLabel: formatWeekRangeLabel(selectedWeekDate),
+      doneCount: doneTasks.length,
+      totalCount: weekTasks.length,
+      streak: calculateStreak(tasks, getTodayDateString()),
+      categoryBreakdown: Array.from(countByCat.values()).sort(
+        (a, b) => b.count - a.count
+      ),
+    };
+  }, [tasks, categories, selectedWeekDate]);
+
   if (showOnboarding) {
     return <OnboardingScreen onFinish={finishOnboarding} />;
   }
@@ -284,7 +379,7 @@ export function App() {
     categories.find((c) => c.name.toLowerCase() === 'khác')?.id ??
     categories[0]?.id ??
     '';
-  const showQuickAddBar = activeTab !== 'settings';
+  const showQuickAddBar = activeTab === 'today' || activeTab === 'week';
 
   return (
     <div className="min-h-dvh bg-[#F6F5FB] dark:bg-[#121119] safe-top">
@@ -312,6 +407,7 @@ export function App() {
           <TodayView
             tasks={tasks}
             categories={categories}
+            showLunar={showLunar}
             onToggleDone={(task) => void toggleTaskDone(task)}
             onEdit={setEditingTask}
             onDelete={handleDeleteWithUndo}
@@ -324,9 +420,35 @@ export function App() {
             onSelectDate={setSelectedWeekDate}
             tasks={tasks}
             categories={categories}
+            showLunar={showLunar}
             onToggleDone={(task) => void toggleTaskDone(task)}
             onEdit={setEditingTask}
             onDelete={handleDeleteWithUndo}
+            onOpenSummary={() => setShowSummaryModal(true)}
+            onRolloverPending={handleRolloverPending}
+          />
+        )}
+
+        {activeTab === 'shared' && (
+          <SharedListsView
+            isLoggedIn={Boolean(user)}
+            userId={user?.id ?? null}
+            lists={shared.lists}
+            selectedListId={shared.selectedListId}
+            items={shared.items}
+            memberCount={shared.memberCount}
+            onSelectList={shared.setSelectedListId}
+            onCreateList={shared.createList}
+            onJoinByCode={shared.joinByCode}
+            onAddItem={shared.addItem}
+            onToggleItem={shared.toggleItem}
+            onDeleteItem={shared.deleteItem}
+            onDeleteOrLeaveList={shared.deleteOrLeaveList}
+            onCopyInvite={(link) => {
+              void navigator.clipboard?.writeText(link);
+              showToast({ message: 'Đã sao chép link mời gửi bạn bè!' }, 3500);
+            }}
+            onOpenLogin={openLoginScreen}
           />
         )}
 
@@ -345,6 +467,10 @@ export function App() {
             onSendTestPush={sendTestPush}
             theme={theme}
             onChangeTheme={setTheme}
+            showLunar={showLunar}
+            onToggleLunar={setShowLunar}
+            weeklyPlanReminder={weeklyPlanReminder}
+            onToggleWeeklyPlan={(next) => void setWeeklyPlanReminder(next)}
             categories={categories}
             onSaveCategory={saveCategory}
             onDeleteCategory={deleteCategory}
@@ -381,6 +507,17 @@ export function App() {
           }
         }}
         onDelete={handleDeleteWithUndo}
+      />
+
+      <WeeklySummaryModal
+        open={showSummaryModal}
+        weekRangeLabel={weeklySummaryData.weekRangeLabel}
+        doneCount={weeklySummaryData.doneCount}
+        totalCount={weeklySummaryData.totalCount}
+        streak={weeklySummaryData.streak}
+        categoryBreakdown={weeklySummaryData.categoryBreakdown}
+        onClose={() => setShowSummaryModal(false)}
+        onNotify={notifyMessage}
       />
 
       <LocalMigrationModal

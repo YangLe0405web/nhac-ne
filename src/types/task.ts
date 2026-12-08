@@ -1,8 +1,14 @@
-export type RepeatRule = 'none' | 'daily' | 'weekdays' | 'weekly';
+export type RepeatRule =
+  | 'none'
+  | 'daily'
+  | 'weekdays'
+  | 'weekly'
+  | 'lunar_monthly'
+  | 'lunar_yearly';
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
-export type ActiveTab = 'today' | 'week' | 'settings';
+export type ActiveTab = 'today' | 'week' | 'shared' | 'settings';
 
 export interface Category {
   id: string;
@@ -51,4 +57,6 @@ export const REPEAT_OPTIONS: { value: RepeatRule; label: string }[] = [
   { value: 'daily', label: 'Mỗi ngày' },
   { value: 'weekdays', label: 'T2 – T6' },
   { value: 'weekly', label: 'Mỗi tuần' },
+  { value: 'lunar_monthly', label: 'Hàng tháng ÂL' },
+  { value: 'lunar_yearly', label: 'Hàng năm ÂL' },
 ];

@@ -26,6 +26,10 @@ interface SettingsViewProps {
   onSendTestPush: () => Promise<void>;
   theme: ThemeMode;
   onChangeTheme: (mode: ThemeMode) => void;
+  showLunar: boolean;
+  onToggleLunar: (next: boolean) => void;
+  weeklyPlanReminder: boolean;
+  onToggleWeeklyPlan: (next: boolean) => void;
   categories: Category[];
   onSaveCategory: (category: Category) => Promise<Category>;
   onDeleteCategory: (id: string) => Promise<void>;
@@ -66,6 +70,10 @@ export function SettingsView({
   onSendTestPush,
   theme,
   onChangeTheme,
+  showLunar,
+  onToggleLunar,
+  weeklyPlanReminder,
+  onToggleWeeklyPlan,
   categories,
   onSaveCategory,
   onDeleteCategory,
@@ -355,6 +363,57 @@ export function SettingsView({
             </form>
           </div>
         )}
+
+        {/* Công tắc Hiện lịch âm & Nhắc lên kế hoạch tuần (giống CaiDat.dc.html 100%) */}
+        <div className="flex min-h-[60px] items-center gap-3 border-b border-[#F1F0F6] dark:border-[#2A2838] px-4 py-2">
+          <span className="flex flex-1 flex-col gap-[2px]">
+            <span className="text-[15px] font-medium text-[#1C1B29] dark:text-[#F2F1F8]">
+              Hiện lịch âm
+            </span>
+            <span className="text-[12px] text-[#6B6880] dark:text-[#A3A0B8]">
+              Ngày âm dưới ngày dương, hỗ trợ lặp rằm &amp; mùng 1
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showLunar}
+            aria-label="Hiện lịch âm"
+            onClick={() => onToggleLunar(!showLunar)}
+            className={`flex h-8 w-[52px] flex-none items-center rounded-full border-0 p-[3px] transition-colors ${
+              showLunar
+                ? 'justify-end bg-[#5B4FE0] dark:bg-[#6A5CF5]'
+                : 'justify-start bg-[#D6D4E2] dark:bg-[#3A384D]'
+            }`}
+          >
+            <span className="h-[26px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.2)]" />
+          </button>
+        </div>
+
+        <div className="flex min-h-[60px] items-center gap-3 border-b border-[#F1F0F6] dark:border-[#2A2838] px-4 py-2">
+          <span className="flex flex-1 flex-col gap-[2px]">
+            <span className="text-[15px] font-medium text-[#1C1B29] dark:text-[#F2F1F8]">
+              Nhắc lên kế hoạch tuần
+            </span>
+            <span className="text-[12px] text-[#6B6880] dark:text-[#A3A0B8]">
+              Chủ nhật, 20:00
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={weeklyPlanReminder}
+            aria-label="Nhắc lên kế hoạch tuần"
+            onClick={() => onToggleWeeklyPlan(!weeklyPlanReminder)}
+            className={`flex h-8 w-[52px] flex-none items-center rounded-full border-0 p-[3px] transition-colors ${
+              weeklyPlanReminder
+                ? 'justify-end bg-[#5B4FE0] dark:bg-[#6A5CF5]'
+                : 'justify-start bg-[#D6D4E2] dark:bg-[#3A384D]'
+            }`}
+          >
+            <span className="h-[26px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.2)]" />
+          </button>
+        </div>
 
         {/* Xem lại màn hình chào mừng */}
         <button

@@ -1,5 +1,6 @@
 import { addDays } from 'date-fns';
 import { fromDateString, toDateString } from './dateUtils';
+import { getNextLunarMonthlyDate, getNextLunarYearlyDate } from './lunarCalendar';
 import type { RepeatRule } from '../types/task';
 
 /**
@@ -7,6 +8,8 @@ import type { RepeatRule } from '../types/task';
  * - daily: +1 ngày
  * - weekdays: T2–T5 -> +1 ngày; T6 -> +3 ngày (T2); T7 -> +2 ngày (T2); CN -> +1 ngày (T2)
  * - weekly: +7 ngày
+ * - lunar_monthly: cùng ngày Âm lịch tháng sau (Rằm, Mùng 1)
+ * - lunar_yearly: cùng ngày Âm lịch năm sau (Giỗ, Tết)
  * - none: null
  */
 export function getNextRepeatDate(
@@ -30,6 +33,14 @@ export function getNextRepeatDate(
     if (day === 5) return toDateString(addDays(current, 3)); // T6 -> T2
     if (day === 6) return toDateString(addDays(current, 2)); // T7 -> T2
     return toDateString(addDays(current, 1)); // CN, T2..T5 -> +1
+  }
+
+  if (repeat === 'lunar_monthly') {
+    return getNextLunarMonthlyDate(currentDateStr);
+  }
+
+  if (repeat === 'lunar_yearly') {
+    return getNextLunarYearlyDate(currentDateStr);
   }
 
   return null;

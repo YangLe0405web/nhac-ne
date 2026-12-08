@@ -66,6 +66,7 @@ self.addEventListener('push', (event: SWPushEvent) => {
     date?: string;
     time?: string;
     isTest?: boolean;
+    isWeeklyPlan?: boolean;
   } = {};
 
   try {
@@ -89,6 +90,7 @@ self.addEventListener('push', (event: SWPushEvent) => {
     data: {
       taskId: payload.taskId ?? null,
       date: payload.date ?? null,
+      isWeeklyPlan: Boolean(payload.isWeeklyPlan),
     },
   };
 
@@ -115,9 +117,11 @@ self.addEventListener('notificationclick', (event: SWNotificationClickEvent) => 
   const data = event.notification.data ?? {};
   const date = typeof data.date === 'string' ? data.date : '';
   const taskId = typeof data.taskId === 'string' ? data.taskId : '';
+  const isWeeklyPlan = Boolean(data.isWeeklyPlan);
   const action = event.action; // '' | 'done' | 'snooze'
 
   const params = new URLSearchParams();
+  if (isWeeklyPlan) params.set('weeklyPlan', '1');
   if (date) params.set('date', date);
   if (taskId && (action === 'done' || action === 'snooze')) {
     params.set('action', action);
