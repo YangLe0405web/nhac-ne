@@ -14,6 +14,9 @@ import type { Category, ThemeMode } from '../types/task';
 
 interface SettingsViewProps {
   user: User | null;
+  profileName: string;
+  profileTimezone: string;
+  onUpdateProfile: (displayName: string, timezone: string) => Promise<void>;
   isSupabaseConfigured: boolean;
   onSignOut: () => Promise<void>;
   onOpenLogin: () => void;
@@ -58,6 +61,9 @@ function getInitials(name: string): string {
 
 export function SettingsView({
   user,
+  profileName,
+  profileTimezone,
+  onUpdateProfile,
   isSupabaseConfigured,
   onSignOut,
   onOpenLogin,
@@ -81,21 +87,34 @@ export function SettingsView({
   onShowInfo,
   onReplayOnboarding,
 }: SettingsViewProps) {
+  const [showProfileEdit, setShowProfileEdit] = useState(false);
+  const [editDisplayName, setEditDisplayName] = useState(profileName);
+  const [editTimezone, setEditTimezone] = useState(profileTimezone);
+  const [savingProfile, setSavingProfile] = useState(false);
+
   const [showCategories, setShowCategories] = useState(false);
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState(PRESET_COLORS[4]);
   const [confirmClear, setConfirmClear] = useState(false);
 
-  const displayName =
-    (user?.user_metadata?.full_name as string | undefined) ||
-    (user?.user_metadata?.name as string | undefined) ||
-    user?.email?.split('@')[0] ||
-    'Chế độ cục bộ';
+  const displayName = user ? profileName : 'Chế độ cục bộ';
   const emailText = user?.email
     ? user.email
     : isSupabaseConfigured
       ? 'Bấm để đăng nhập & đồng bộ đám mây'
       : 'Chưa cấu hình .env.local (đang lưu trên máy)';
+
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!editDisplayName.trim()) return;
+    setSavingProfile(true);
+    try {
+      await onUpdateProfile(editDisplayName.trim(), editTimezone);
+      setShowProfileEdit(false);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const notiStatusText = iosNeedsInstall
     ? 'Cài lên Màn hình chính để bật trên iPhone'
@@ -132,33 +151,107 @@ export function SettingsView({
         Cài đặt
       </h1>
 
-      {/* Thẻ tài khoản */}
-      <button
-        type="button"
-        onClick={() => {
-          if (!user && isSupabaseConfigured) {
-            onOpenLogin();
-          } else if (!user) {
-            onShowInfo(
-              'Điền VITE_SUPABASE_URL và VITE_SUPABASE_ANON_KEY vào .env.local để đăng nhập.'
-            );
-          }
-        }}
-        className="flex w-full items-center gap-3 rounded-[20px] border-0 bg-white dark:bg-[#1E1D29] p-3.5 text-left"
-      >
-        <span className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-[#EFEDFD] dark:bg-[#2B2650] text-[17px] font-bold text-[#4335C9] dark:text-[#C4BDFF]">
-          {user ? getInitials(displayName) : 'NN'}
-        </span>
-        <span className="flex flex-1 flex-col gap-[2px] min-w-0">
-          <span className="text-[16px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8] truncate">
-            {displayName}
+      {/* Thẻ tài khoản — bấm vào để chỉnh sửa trang cá nhân */}
+      <div className="overflow-hidden rounded-[20px] bg-white dark:bg-[#1E1D29]">
+        <button
+          type="button"
+          onClick={() => {
+            if (user) {
+              setEditDisplayName(profileName);
+              setEditTimezone(profileTimezone);
+              setShowProfileEdit((v) => !v);
+            } else if (isSupabaseConfigured) {
+              onOpenLogin();
+            } else {
+              onShowInfo(
+                'Điền VITE_SUPABASE_URL và VITE_SUPABASE_ANON_KEY vào .env.local để đăng nhập.'
+              );
+            }
+          }}
+          className="flex w-full items-center gap-3 border-0 bg-transparent p-3.5 text-left"
+        >
+          <span className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-[#EFEDFD] dark:bg-[#2B2650] text-[17px] font-bold text-[#4335C9] dark:text-[#C4BDFF]">
+            {user ? getInitials(displayName) : 'NN'}
           </span>
-          <span className="text-[13px] text-[#6B6880] dark:text-[#A3A0B8] truncate">
-            {emailText}
+          <span className="flex flex-1 flex-col gap-[2px] min-w-0">
+            <span className="text-[16px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8] truncate">
+              {displayName}
+            </span>
+            <span className="text-[13px] text-[#6B6880] dark:text-[#A3A0B8] truncate">
+              {emailText}
+            </span>
           </span>
-        </span>
-        <ChevronRight className="h-[18px] w-[18px] text-[#8A8798] flex-none" />
-      </button>
+          {showProfileEdit ? (
+            <ChevronDown className="h-[18px] w-[18px] text-[#8A8798] flex-none" />
+          ) : (
+            <ChevronRight className="h-[18px] w-[18px] text-[#8A8798] flex-none" />
+          )}
+        </button>
+
+        {user && showProfileEdit && (
+          <form
+            onSubmit={handleSaveProfile}
+            className="flex flex-col gap-3 border-t border-[#F1F0F6] dark:border-[#2A2838] bg-[#F9F8FC] dark:bg-[#171622] p-4"
+          >
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="profile-name"
+                className="text-[12px] font-semibold text-[#4A475C] dark:text-[#C4C1D6]"
+              >
+                Tên hiển thị (hiện trong nhóm chung)
+              </label>
+              <input
+                id="profile-name"
+                type="text"
+                required
+                value={editDisplayName}
+                onChange={(e) => setEditDisplayName(e.target.value)}
+                placeholder="Nhập tên của bạn..."
+                className="h-[44px] rounded-[12px] border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#1E1D29] px-3 text-[14px] font-medium text-[#1C1B29] dark:text-[#F2F1F8] outline-none focus:border-[#5B4FE0]"
+              />
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label
+                htmlFor="profile-tz"
+                className="text-[12px] font-semibold text-[#4A475C] dark:text-[#C4C1D6]"
+              >
+                Múi giờ nhắc nhở
+              </label>
+              <select
+                id="profile-tz"
+                value={editTimezone}
+                onChange={(e) => setEditTimezone(e.target.value)}
+                className="h-[44px] rounded-[12px] border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#1E1D29] px-3 text-[14px] text-[#1C1B29] dark:text-[#F2F1F8] outline-none"
+              >
+                <option value="Asia/Ho_Chi_Minh">Việt Nam (Asia/Ho_Chi_Minh, UTC+7)</option>
+                <option value="Asia/Tokyo">Nhật Bản (Asia/Tokyo, UTC+9)</option>
+                <option value="Asia/Seoul">Hàn Quốc (Asia/Seoul, UTC+9)</option>
+                <option value="Asia/Singapore">Singapore (UTC+8)</option>
+                <option value="Europe/London">London (UTC+0)</option>
+                <option value="America/Los_Angeles">Mỹ – Pacific (UTC-8)</option>
+              </select>
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowProfileEdit(false)}
+                className="h-[42px] flex-1 rounded-[12px] border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#1E1D29] text-[13px] font-semibold text-[#6B6880] dark:text-[#A3A0B8]"
+              >
+                Huỷ
+              </button>
+              <button
+                type="submit"
+                disabled={savingProfile || !editDisplayName.trim()}
+                className="h-[42px] flex-1 rounded-[12px] border-0 bg-[#5B4FE0] dark:bg-[#6A5CF5] text-[13px] font-bold text-white disabled:opacity-50"
+              >
+                {savingProfile ? 'Đang lưu...' : 'Lưu hồ sơ'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
 
       {/* Thẻ Thông báo nhắc việc (Web Push thật) */}
       <section className="flex flex-col gap-3 rounded-[20px] bg-white dark:bg-[#1E1D29] p-4">

@@ -20,6 +20,7 @@ import type {
   SharedItemSection,
   SharedList,
   SharedListItem,
+  SharedListMember,
   SharedListType,
 } from '../hooks/useSharedLists';
 import {
@@ -38,6 +39,7 @@ interface SharedListsViewProps {
   lists: SharedList[];
   selectedListId: string | null;
   items: SharedListItem[];
+  members: SharedListMember[];
   memberCount: number;
   onSelectList: (id: string) => void;
   onCreateList: (
@@ -93,6 +95,7 @@ export function SharedListsView({
   lists,
   selectedListId,
   items,
+  members,
   memberCount,
   onSelectList,
   onCreateList,
@@ -117,8 +120,9 @@ export function SharedListsView({
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemDueDate, setNewItemDueDate] = useState('');
 
-  // Form cài đặt nhóm
+  // Form cài đặt nhóm & xem danh sách thành viên
   const [showSettings, setShowSettings] = useState(false);
+  const [showMembers, setShowMembers] = useState(false);
   const [editName, setEditName] = useState('');
   const [editType, setEditType] = useState<SharedListType>('general');
   const [editLocation, setEditLocation] = useState('');
@@ -138,6 +142,7 @@ export function SharedListsView({
       setActiveSection(selectedList.listType === 'trip' ? 'place' : 'task');
     }
     setShowSettings(false);
+    setShowMembers(false);
   }, [selectedList]);
 
   const matchedHotspots = useMemo(() => {
@@ -470,8 +475,16 @@ export function SharedListsView({
                 <h2 className="m-0 text-[18px] font-bold text-[#1C1B29] dark:text-[#F2F1F8] truncate">
                   {selectedList.name}
                 </h2>
-                <p className="mt-0.5 mb-0 text-[12px] text-[#6B6880] dark:text-[#A3A0B8]">
-                  {memberCount} thành viên · Mã:{' '}
+                <p className="mt-0.5 mb-0 text-[12px] text-[#6B6880] dark:text-[#A3A0B8] flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowMembers((v) => !v)}
+                    className="inline-flex items-center gap-1 border-0 bg-transparent p-0 font-semibold text-[#1C1B29] dark:text-[#F2F1F8] underline decoration-dotted"
+                  >
+                    <Users className="h-3.5 w-3.5 text-[#5B4FE0] dark:text-[#C4BDFF]" />
+                    {memberCount} thành viên
+                  </button>
+                  <span>· Mã:</span>
                   <button
                     type="button"
                     onClick={() => onCopyInvite(selectedList.inviteCode)}
@@ -513,6 +526,37 @@ export function SharedListsView({
                 </button>
               </div>
             </div>
+
+            {/* Danh sách thành viên tham gia nhóm */}
+            {showMembers && (
+              <div className="rounded-[14px] bg-[#F9F8FC] dark:bg-[#171622] p-3 flex flex-col gap-2">
+                <span className="text-[12px] font-bold text-[#4A475C] dark:text-[#C4C1D6]">
+                  Thành viên trong nhóm ({members.length})
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {members.map((m) => {
+                    const isOwner = m.userId === selectedList.ownerId;
+                    const initials = m.displayName.trim().slice(0, 2).toUpperCase() || 'TV';
+                    return (
+                      <span
+                        key={m.userId}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#1E1D29] py-1 pr-2.5 pl-1 text-[12px] font-medium text-[#1C1B29] dark:text-[#F2F1F8]"
+                      >
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#EFEDFD] dark:bg-[#2B2650] text-[10px] font-bold text-[#4335C9] dark:text-[#C4BDFF]">
+                          {initials}
+                        </span>
+                        <span>{m.displayName}</span>
+                        {isOwner && (
+                          <span className="rounded-full bg-[#FFF1E6] dark:bg-[#3A2617] px-1.5 py-0.5 text-[10px] font-semibold text-[#B4500F] dark:text-[#FFB07A]">
+                            Chủ nhóm
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Badge vị trí + ngày sự kiện + đếm ngược */}
             <div className="flex flex-wrap items-center gap-2">

@@ -29,6 +29,7 @@ import {
   getLocalTaskCount,
   migrateLocalDataToCloud,
 } from './lib/localMigration';
+import { supabase } from './lib/supabase';
 import type { ActiveTab, CreateTaskInput, Task } from './types/task';
 
 const PUSH_PROMPT_DISMISSED_KEY = 'nhacne_push_prompt_dismissed_v1';
@@ -103,11 +104,64 @@ export function App() {
     [showToast]
   );
 
-  const userDisplayName =
+  const fallbackDisplayName =
     (user?.user_metadata?.full_name as string | undefined) ||
     (user?.user_metadata?.name as string | undefined) ||
     user?.email?.split('@')[0] ||
     'Bạn';
+
+  const [profileName, setProfileName] = useState<string>(fallbackDisplayName);
+  const [profileTimezone, setProfileTimezone] = useState<string>('Asia/Ho_Chi_Minh');
+
+  useEffect(() => {
+    setProfileName(fallbackDisplayName);
+    const client = supabase;
+    if (!client || !user) return;
+    let active = true;
+    void client
+      .from('profiles')
+      .select('display_name, timezone')
+      .eq('id', user.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!active || !data) return;
+        if (data.display_name) setProfileName(data.display_name as string);
+        if (data.timezone) setProfileTimezone(data.timezone as string);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user, fallbackDisplayName]);
+
+  const handleUpdateProfile = useCallback(
+    async (newDisplayName: string, newTimezone: string) => {
+      if (!supabase || !user) return;
+      const { error } = await supabase
+        .from('profiles')
+        .upsert({
+          id: user.id,
+          display_name: newDisplayName,
+          timezone: newTimezone,
+        });
+      if (error) {
+        showToast({ message: 'Chưa lưu được hồ sơ, bạn thử lại nhé.' }, 3500);
+        return;
+      }
+      // Cập nhật tên hiển thị đồng bộ ở Auth metadata & các nhóm chung đang tham gia
+      void supabase.auth.updateUser({ data: { full_name: newDisplayName } });
+      void supabase
+        .from('shared_list_members')
+        .update({ display_name: newDisplayName })
+        .eq('user_id', user.id);
+
+      setProfileName(newDisplayName);
+      setProfileTimezone(newTimezone);
+      showToast({ message: 'Đã cập nhật trang cá nhân! ✨' }, 3000);
+    },
+    [user, showToast]
+  );
+
+  const userDisplayName = profileName;
 
   const {
     showLunar,
@@ -471,6 +525,7 @@ export function App() {
             lists={shared.lists}
             selectedListId={shared.selectedListId}
             items={shared.items}
+            members={shared.members}
             memberCount={shared.memberCount}
             onSelectList={shared.setSelectedListId}
             onCreateList={shared.createList}
@@ -491,6 +546,9 @@ export function App() {
         {activeTab === 'settings' && (
           <SettingsView
             user={user}
+            profileName={profileName}
+            profileTimezone={profileTimezone}
+            onUpdateProfile={handleUpdateProfile}
             isSupabaseConfigured={isSupabaseConfigured}
             onSignOut={signOut}
             onOpenLogin={openLoginScreen}

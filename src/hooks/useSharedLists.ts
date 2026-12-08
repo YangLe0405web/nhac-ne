@@ -27,6 +27,12 @@ export interface SharedListItem {
   createdAt: string;
 }
 
+export interface SharedListMember {
+  userId: string;
+  displayName: string;
+  joinedAt: string;
+}
+
 export function useSharedLists(
   userId: string | null,
   displayName: string,
@@ -35,7 +41,7 @@ export function useSharedLists(
   const [lists, setLists] = useState<SharedList[]>([]);
   const [selectedListId, setSelectedListId] = useState<string | null>(null);
   const [items, setItems] = useState<SharedListItem[]>([]);
-  const [memberCount, setMemberCount] = useState<number>(1);
+  const [members, setMembers] = useState<SharedListMember[]>([]);
   const [loading, setLoading] = useState(false);
 
   const loadLists = useCallback(async () => {
@@ -79,7 +85,7 @@ export function useSharedLists(
   const loadListDetails = useCallback(async (listId: string | null) => {
     if (!supabase || !listId) {
       setItems([]);
-      setMemberCount(1);
+      setMembers([]);
       return;
     }
     const [itemsRes, membersRes] = await Promise.all([
@@ -90,8 +96,9 @@ export function useSharedLists(
         .order('created_at', { ascending: true }),
       supabase
         .from('shared_list_members')
-        .select('user_id', { count: 'exact', head: true })
-        .eq('list_id', listId),
+        .select('user_id, display_name, joined_at')
+        .eq('list_id', listId)
+        .order('joined_at', { ascending: true }),
     ]);
 
     if (!itemsRes.error && itemsRes.data) {
@@ -117,8 +124,14 @@ export function useSharedLists(
         })
       );
     }
-    if (!membersRes.error && typeof membersRes.count === 'number') {
-      setMemberCount(membersRes.count);
+    if (!membersRes.error && membersRes.data) {
+      setMembers(
+        membersRes.data.map((row) => ({
+          userId: row.user_id as string,
+          displayName: (row.display_name as string | null) || 'Thành viên',
+          joinedAt: row.joined_at as string,
+        }))
+      );
     }
   }, []);
 
@@ -363,7 +376,8 @@ export function useSharedLists(
     selectedListId,
     setSelectedListId,
     items,
-    memberCount,
+    members,
+    memberCount: members.length || 1,
     loading,
     createList,
     updateListSettings,
