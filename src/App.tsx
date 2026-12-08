@@ -1,0 +1,397 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BottomNav } from './components/BottomNav';
+import { LocalMigrationModal } from './components/LocalMigrationModal';
+import { LoginScreen } from './components/LoginScreen';
+import { OnboardingScreen } from './components/OnboardingScreen';
+import { PushPromptBanner } from './components/PushPromptBanner';
+import { QuickAddBar } from './components/QuickAddBar';
+import { SettingsView } from './components/SettingsView';
+import { TaskEditSheet } from './components/TaskEditSheet';
+import { TodayView } from './components/TodayView';
+import { UndoToast, type ToastState } from './components/UndoToast';
+import { WeekView } from './components/WeekView';
+import { useAuth } from './hooks/useAuth';
+import { usePushNotifications } from './hooks/usePushNotifications';
+import { useTasks } from './hooks/useTasks';
+import { useTheme } from './hooks/useTheme';
+import { getTodayDateString } from './lib/dateUtils';
+import {
+  discardLocalData,
+  getLocalTaskCount,
+  migrateLocalDataToCloud,
+} from './lib/localMigration';
+import type { ActiveTab, CreateTaskInput, Task } from './types/task';
+
+const PUSH_PROMPT_DISMISSED_KEY = 'nhacne_push_prompt_dismissed_v1';
+const ONBOARDING_DONE_KEY = 'nhacne_onboarding_done_v1';
+
+function hasSeenOnboarding(): boolean {
+  try {
+    return localStorage.getItem(ONBOARDING_DONE_KEY) === 'true';
+  } catch {
+    return true;
+  }
+}
+
+export function App() {
+  const { theme, setTheme } = useTheme();
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(
+    () => !hasSeenOnboarding()
+  );
+
+  const finishOnboarding = useCallback(() => {
+    setShowOnboarding(false);
+    try {
+      localStorage.setItem(ONBOARDING_DONE_KEY, 'true');
+    } catch {
+      // ignore
+    }
+  }, []);
+  const {
+    user,
+    loading: authLoading,
+    guestMode,
+    isSupabaseConfigured,
+    signInWithGoogle,
+    signInWithEmail,
+    signOut,
+    continueAsGuest,
+    openLoginScreen,
+  } = useAuth();
+
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback(
+    (nextToast: Omit<ToastState, 'id'>, durationMs = 5000) => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+      const id = String(Date.now());
+      setToast({ ...nextToast, id });
+      toastTimerRef.current = window.setTimeout(() => {
+        setToast((current) => (current?.id === id ? null : current));
+        toastTimerRef.current = null;
+      }, durationMs);
+    },
+    []
+  );
+
+  const notifyMessage = useCallback(
+    (message: string) => showToast({ message }, 3500),
+    [showToast]
+  );
+
+  const {
+    repo,
+    tasks,
+    categories,
+    reload,
+    addTask,
+    updateTask,
+    toggleTaskDone,
+    deleteTask,
+    restoreTask,
+    saveCategory,
+    deleteCategory,
+    clearAllData,
+  } = useTasks(user?.id ?? null, notifyMessage);
+
+  const {
+    supported: pushSupported,
+    iosNeedsInstall,
+    subscribed: pushSubscribed,
+    busy: pushBusy,
+    testing: pushTesting,
+    enablePush,
+    togglePush,
+    sendTestPush,
+  } = usePushNotifications(user?.id ?? null, notifyMessage);
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('today');
+  const [selectedWeekDate, setSelectedWeekDate] = useState<string>(() =>
+    getTodayDateString()
+  );
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
+
+  // Gợi ý lần đầu bật thông báo khi người dùng đặt giờ nhắc
+  const [showPushPrompt, setShowPushPrompt] = useState(false);
+
+  const maybePromptPushPermission = useCallback(() => {
+    if (!user || pushSubscribed || !pushSupported) return;
+    try {
+      if (localStorage.getItem(PUSH_PROMPT_DISMISSED_KEY) === 'true') return;
+    } catch {
+      // ignore
+    }
+    setShowPushPrompt(true);
+  }, [user, pushSubscribed, pushSupported]);
+
+  const dismissPushPrompt = useCallback(() => {
+    setShowPushPrompt(false);
+    try {
+      localStorage.setItem(PUSH_PROMPT_DISMISSED_KEY, 'true');
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Xử lý mở từ thông báo đẩy: /?date=YYYY-MM-DD hoặc /?action=done|snooze&taskId=...
+  const handledUrlActionRef = useRef(false);
+  useEffect(() => {
+    if (handledUrlActionRef.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const dateParam = params.get('date');
+    const actionParam = params.get('action');
+    const taskIdParam = params.get('taskId');
+
+    if (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+      const today = getTodayDateString();
+      if (dateParam === today) {
+        setActiveTab('today');
+      } else {
+        setSelectedWeekDate(dateParam);
+        setActiveTab('week');
+      }
+    }
+
+    if (actionParam && taskIdParam) {
+      const target = tasks.find((t) => t.id === taskIdParam);
+      if (!target) return; // Đợi tasks load xong
+      handledUrlActionRef.current = true;
+
+      if (actionParam === 'done' && !target.done) {
+        void toggleTaskDone(target);
+        showToast({ message: `Đã xong: ${target.title}` }, 3500);
+      } else if (actionParam === 'snooze') {
+        const snoozeDate = new Date(Date.now() + 10 * 60 * 1000);
+        const hh = String(snoozeDate.getHours()).padStart(2, '0');
+        const mm = String(snoozeDate.getMinutes()).padStart(2, '0');
+        void updateTask(target.id, {
+          date: getTodayDateString(snoozeDate),
+          time: `${hh}:${mm}`,
+          remindOffsetMin: 0,
+        });
+        showToast({ message: `Đã hoãn nhắc "${target.title}" thêm 10 phút` }, 3500);
+      }
+
+      window.history.replaceState({}, '', '/');
+    } else if (dateParam) {
+      handledUrlActionRef.current = true;
+      window.history.replaceState({}, '', '/');
+    }
+  }, [tasks, toggleTaskDone, updateTask, showToast]);
+
+  // Kiểm tra dữ liệu localStorage từ Giai đoạn 1 khi người dùng vừa đăng nhập Supabase
+  const [localMigrationCount, setLocalMigrationCount] = useState(0);
+  const [migrating, setMigrating] = useState(false);
+
+  useEffect(() => {
+    if (!user) {
+      setLocalMigrationCount(0);
+      return;
+    }
+    let active = true;
+    void getLocalTaskCount().then((count) => {
+      if (active && count > 0) {
+        setLocalMigrationCount(count);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [user]);
+
+  const handleConfirmMigration = async () => {
+    setMigrating(true);
+    try {
+      const migrated = await migrateLocalDataToCloud(repo);
+      setLocalMigrationCount(0);
+      await reload();
+      showToast({ message: `Đã chuyển ${migrated} công việc lên tài khoản!` }, 4000);
+    } catch {
+      showToast({ message: 'Có lỗi khi chuyển dữ liệu, bạn thử lại nhé.' }, 4000);
+    } finally {
+      setMigrating(false);
+    }
+  };
+
+  const handleDismissMigration = async () => {
+    await discardLocalData();
+    setLocalMigrationCount(0);
+  };
+
+  const handleDeleteWithUndo = useCallback(
+    (task: Task) => {
+      void deleteTask(task.id);
+      showToast(
+        {
+          message: 'Đã xoá',
+          actionLabel: 'Hoàn tác',
+          onAction: () => {
+            void restoreTask(task);
+            setToast(null);
+            if (toastTimerRef.current !== null) {
+              window.clearTimeout(toastTimerRef.current);
+              toastTimerRef.current = null;
+            }
+          },
+        },
+        5000
+      );
+    },
+    [deleteTask, restoreTask, showToast]
+  );
+
+  const handleQuickAdd = useCallback(
+    async (input: CreateTaskInput, parsedDateLabel: string | null) => {
+      await addTask(input);
+      if (input.time && input.remindOffsetMin !== null) {
+        maybePromptPushPermission();
+      }
+      if (parsedDateLabel) {
+        showToast({ message: `Đã thêm vào ${parsedDateLabel}` }, 3000);
+      }
+    },
+    [addTask, maybePromptPushPermission, showToast]
+  );
+
+  if (showOnboarding) {
+    return <OnboardingScreen onFinish={finishOnboarding} />;
+  }
+
+  if (authLoading) {
+    return (
+      <div className="min-h-dvh bg-[#F6F5FB] dark:bg-[#121119] flex items-center justify-center">
+        <div className="h-9 w-9 animate-spin rounded-full border-[3px] border-[#5B4FE0]/25 border-t-[#5B4FE0]" />
+      </div>
+    );
+  }
+
+  if (isSupabaseConfigured && !user && !guestMode) {
+    return (
+      <LoginScreen
+        onGoogleLogin={signInWithGoogle}
+        onEmailLogin={signInWithEmail}
+        onContinueAsGuest={continueAsGuest}
+      />
+    );
+  }
+
+  const defaultDateForQuickAdd =
+    activeTab === 'week' ? selectedWeekDate : getTodayDateString();
+  const defaultCategoryId =
+    categories.find((c) => c.name.toLowerCase() === 'khác')?.id ??
+    categories[0]?.id ??
+    '';
+  const showQuickAddBar = activeTab !== 'settings';
+
+  return (
+    <div className="min-h-dvh bg-[#F6F5FB] dark:bg-[#121119] safe-top">
+      <main
+        className={`mx-auto max-w-[430px] px-5 ${
+          showQuickAddBar
+            ? 'pb-[calc(156px+env(safe-area-inset-bottom,0px))]'
+            : 'pb-[calc(86px+env(safe-area-inset-bottom,0px))]'
+        }`}
+      >
+        {showQuickAddBar && (
+          <PushPromptBanner
+            visible={showPushPrompt && !pushSubscribed}
+            iosNeedsInstall={iosNeedsInstall}
+            busy={pushBusy}
+            onEnable={async () => {
+              const ok = await enablePush();
+              if (ok) setShowPushPrompt(false);
+            }}
+            onDismiss={dismissPushPrompt}
+          />
+        )}
+
+        {activeTab === 'today' && (
+          <TodayView
+            tasks={tasks}
+            categories={categories}
+            onToggleDone={(task) => void toggleTaskDone(task)}
+            onEdit={setEditingTask}
+            onDelete={handleDeleteWithUndo}
+          />
+        )}
+
+        {activeTab === 'week' && (
+          <WeekView
+            selectedDate={selectedWeekDate}
+            onSelectDate={setSelectedWeekDate}
+            tasks={tasks}
+            categories={categories}
+            onToggleDone={(task) => void toggleTaskDone(task)}
+            onEdit={setEditingTask}
+            onDelete={handleDeleteWithUndo}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsView
+            user={user}
+            isSupabaseConfigured={isSupabaseConfigured}
+            onSignOut={signOut}
+            onOpenLogin={openLoginScreen}
+            pushSupported={pushSupported}
+            iosNeedsInstall={iosNeedsInstall}
+            pushSubscribed={pushSubscribed}
+            pushBusy={pushBusy}
+            pushTesting={pushTesting}
+            onTogglePush={togglePush}
+            onSendTestPush={sendTestPush}
+            theme={theme}
+            onChangeTheme={setTheme}
+            categories={categories}
+            onSaveCategory={saveCategory}
+            onDeleteCategory={deleteCategory}
+            onClearAll={async () => {
+              await clearAllData();
+              showToast({ message: 'Đã xoá toàn bộ công việc' }, 3000);
+            }}
+            onShowInfo={(msg) => showToast({ message: msg }, 3000)}
+            onReplayOnboarding={() => setShowOnboarding(true)}
+          />
+        )}
+      </main>
+
+      {showQuickAddBar && (
+        <QuickAddBar
+          defaultDate={defaultDateForQuickAdd}
+          defaultCategoryId={defaultCategoryId}
+          onAdd={handleQuickAdd}
+        />
+      )}
+
+      <UndoToast toast={toast} hasQuickAddBar={showQuickAddBar} />
+
+      <BottomNav activeTab={activeTab} onChange={setActiveTab} />
+
+      <TaskEditSheet
+        task={editingTask}
+        categories={categories}
+        onClose={() => setEditingTask(null)}
+        onSave={async (id, patch) => {
+          await updateTask(id, patch);
+          if (patch.time && patch.remindOffsetMin !== null) {
+            maybePromptPushPermission();
+          }
+        }}
+        onDelete={handleDeleteWithUndo}
+      />
+
+      <LocalMigrationModal
+        open={localMigrationCount > 0}
+        localCount={localMigrationCount}
+        migrating={migrating}
+        onConfirm={() => void handleConfirmMigration()}
+        onDismiss={() => void handleDismissMigration()}
+      />
+    </div>
+  );
+}
+
+export default App;

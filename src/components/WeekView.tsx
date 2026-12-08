@@ -1,0 +1,235 @@
+import { useMemo } from 'react';
+import { addDays } from 'date-fns';
+import { AnimatePresence } from 'framer-motion';
+import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import {
+  calculateStreak,
+  formatWeekDayHeading,
+  formatWeekRangeLabel,
+  fromDateString,
+  getTodayDateString,
+  getWeekDays,
+  toDateString,
+} from '../lib/dateUtils';
+import { sortTasksForDay } from '../lib/taskSorting';
+import type { Category, Task } from '../types/task';
+import { TaskCard } from './TaskCard';
+
+interface WeekViewProps {
+  selectedDate: string;
+  onSelectDate: (dateStr: string) => void;
+  tasks: Task[];
+  categories: Category[];
+  onToggleDone: (task: Task) => void;
+  onEdit: (task: Task) => void;
+  onDelete: (task: Task) => void;
+}
+
+export function WeekView({
+  selectedDate,
+  onSelectDate,
+  tasks,
+  categories,
+  onToggleDone,
+  onEdit,
+  onDelete,
+}: WeekViewProps) {
+  const today = getTodayDateString();
+  const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
+  const categoryMap = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  );
+
+  const tasksByDate = useMemo(() => {
+    const map = new Map<string, Task[]>();
+    for (const task of tasks) {
+      const list = map.get(task.date) ?? [];
+      list.push(task);
+      map.set(task.date, list);
+    }
+    return map;
+  }, [tasks]);
+
+  // Thống kê tuần hiện đang xem (giống 3 ô trong Tuan.dc.html)
+  const weekStats = useMemo(() => {
+    const dateSet = new Set(weekDays.map((d) => d.dateStr));
+    const weekTasks = tasks.filter((t) => dateSet.has(t.date));
+    const done = weekTasks.filter((t) => t.done).length;
+    const reminders = weekTasks.filter(
+      (t) => t.time !== null && t.remindOffsetMin !== null && !t.done
+    ).length;
+    return {
+      done,
+      total: weekTasks.length,
+      reminders,
+    };
+  }, [tasks, weekDays]);
+
+  const streak = useMemo(() => calculateStreak(tasks, today), [tasks, today]);
+
+  const selectedDayTasks = useMemo(
+    () => sortTasksForDay(tasksByDate.get(selectedDate) ?? []),
+    [tasksByDate, selectedDate]
+  );
+  const selectedDoneCount = selectedDayTasks.filter((t) => t.done).length;
+  const isCurrentWeek = weekDays.some((d) => d.dateStr === today);
+
+  const shiftWeek = (days: number) => {
+    const next = addDays(fromDateString(selectedDate), days);
+    onSelectDate(toDateString(next));
+  };
+
+  return (
+    <div className="flex flex-col">
+      {/* Header giống Tuan.dc.html */}
+      <header className="flex items-center justify-between pt-5">
+        <div className="flex flex-col gap-[2px]">
+          <span className="text-[14px] font-medium text-[#6B6880] dark:text-[#A3A0B8]">
+            {isCurrentWeek ? 'Tuần này' : 'Kế hoạch tuần'}
+          </span>
+          <h1 className="m-0 text-[26px] font-bold tracking-[-0.5px] leading-tight text-[#1C1B29] dark:text-[#F2F1F8]">
+            {formatWeekRangeLabel(selectedDate)}
+          </h1>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => shiftWeek(-7)}
+            aria-label="Tuần trước"
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-[14px] border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#1E1D29] text-[#1C1B29] dark:text-[#F2F1F8]"
+          >
+            <ChevronLeft className="h-[18px] w-[18px]" strokeWidth={2.2} />
+          </button>
+          <button
+            type="button"
+            onClick={() => shiftWeek(7)}
+            aria-label="Tuần sau"
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-[14px] border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#1E1D29] text-[#1C1B29] dark:text-[#F2F1F8]"
+          >
+            <ChevronRight className="h-[18px] w-[18px]" strokeWidth={2.2} />
+          </button>
+        </div>
+      </header>
+
+      {/* Dải 7 ngày T2 -> CN giống Tuan.dc.html */}
+      <div
+        role="tablist"
+        aria-label="Chọn ngày"
+        className="-mx-2 mt-[18px] grid grid-cols-7 gap-[2px] rounded-[22px] bg-white dark:bg-[#1E1D29] px-1 py-2 shadow-[0_1px_2px_rgba(28,27,41,0.06)] dark:shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
+      >
+        {weekDays.map((day) => {
+          const isSelected = day.dateStr === selectedDate;
+          const isToday = day.dateStr === today;
+          const dayTasks = tasksByDate.get(day.dateStr) ?? [];
+          const dots = dayTasks.slice(0, 3);
+
+          return (
+            <button
+              key={day.dateStr}
+              role="tab"
+              aria-selected={isSelected}
+              type="button"
+              onClick={() => onSelectDate(day.dateStr)}
+              className={`flex h-[76px] flex-col items-center justify-center gap-[3px] rounded-[16px] border-0 p-0 transition-colors ${
+                isSelected
+                  ? 'bg-[#5B4FE0] dark:bg-[#6A5CF5] text-white'
+                  : isToday
+                    ? 'bg-[#EFEDFD] dark:bg-[#2B2650] text-[#1C1B29] dark:text-[#F2F1F8]'
+                    : 'bg-transparent text-[#1C1B29] dark:text-[#F2F1F8]'
+              }`}
+            >
+              <span className="text-[11px] font-semibold opacity-80">
+                {day.shortLabel}
+              </span>
+              <span className="text-[18px] font-bold leading-none">
+                {day.dayNumber}
+              </span>
+              <span className="mt-1 flex h-[6px] items-center gap-[3px]">
+                {dots.map((t) => {
+                  const catColor = categoryMap.get(t.categoryId)?.color ?? '#8A8798';
+                  return (
+                    <span
+                      key={t.id}
+                      className="h-[5px] w-[5px] rounded-full"
+                      style={{
+                        backgroundColor: isSelected ? '#FFFFFF' : catColor,
+                      }}
+                    />
+                  );
+                })}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3 thẻ thống kê tuần giống Tuan.dc.html */}
+      <section className="mt-3.5 grid grid-cols-3 gap-2">
+        <div className="flex flex-col gap-[2px] rounded-[16px] bg-white dark:bg-[#1E1D29] p-3">
+          <span className="text-[20px] font-bold text-[#1C1B29] dark:text-[#F2F1F8]">
+            {weekStats.done}/{weekStats.total}
+          </span>
+          <span className="text-[12px] text-[#6B6880] dark:text-[#A3A0B8]">
+            việc đã xong
+          </span>
+        </div>
+        <div className="flex flex-col gap-[2px] rounded-[16px] bg-white dark:bg-[#1E1D29] p-3">
+          <span className="text-[20px] font-bold text-[#1C1B29] dark:text-[#F2F1F8]">
+            {streak}
+          </span>
+          <span className="text-[12px] text-[#6B6880] dark:text-[#A3A0B8]">
+            ngày liên tiếp
+          </span>
+        </div>
+        <div className="flex flex-col gap-[2px] rounded-[16px] bg-white dark:bg-[#1E1D29] p-3">
+          <span className="text-[20px] font-bold text-[#1C1B29] dark:text-[#F2F1F8]">
+            {weekStats.reminders}
+          </span>
+          <span className="text-[12px] text-[#6B6880] dark:text-[#A3A0B8]">
+            lời nhắc
+          </span>
+        </div>
+      </section>
+
+      {/* Tiêu đề ngày đang chọn */}
+      <div className="flex items-baseline justify-between pt-[18px] pb-2">
+        <h2 className="m-0 text-[17px] font-bold text-[#1C1B29] dark:text-[#F2F1F8]">
+          {formatWeekDayHeading(selectedDate, today)}
+        </h2>
+        <span className="text-[13px] text-[#6B6880] dark:text-[#A3A0B8]">
+          {selectedDoneCount}/{selectedDayTasks.length} xong
+        </span>
+      </div>
+
+      {/* Danh sách việc của ngày đang chọn */}
+      <div className="flex flex-col gap-2.5">
+        {selectedDayTasks.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-[20px] bg-white/80 dark:bg-[#1E1D29]/80 px-6 py-10 text-center">
+            <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EFEDFD] dark:bg-[#2B2650] text-[#5B4FE0] dark:text-[#C4BDFF]">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <p className="text-[14px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
+              Ngày này chưa có việc gì. Thêm một việc nhé ✨
+            </p>
+          </div>
+        ) : (
+          <AnimatePresence initial={false}>
+            {selectedDayTasks.map((task) => (
+              <TaskCard
+                key={task.id}
+                task={task}
+                category={categoryMap.get(task.categoryId)}
+                variant="week"
+                onToggleDone={onToggleDone}
+                onEdit={onEdit}
+                onDelete={onDelete}
+              />
+            ))}
+          </AnimatePresence>
+        )}
+      </div>
+    </div>
+  );
+}

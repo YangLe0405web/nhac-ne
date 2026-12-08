@@ -1,0 +1,248 @@
+// Supabase Edge Function: send-reminders
+// Chạy trên Deno runtime của Supabase (gói miễn phí).
+// Hỗ trợ 2 chế độ:
+//   1. { mode: "cron" } (mặc định): gọi bởi pg_cron mỗi phút, xác thực bằng header x-cron-secret.
+//   2. { mode: "test" }: gọi từ nút "Gửi thông báo thử" trên app, xác thực bằng JWT người dùng.
+
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import webpush from 'npm:web-push@3.6.7';
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers':
+    'authorization, x-client-info, apikey, content-type, x-cron-secret',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+interface PushSubscriptionRow {
+  id: string;
+  user_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+interface DueTaskRow {
+  id: string;
+  user_id: string;
+  title: string;
+  date: string;
+  time: string | null;
+}
+
+function jsonResponse(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  });
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: corsHeaders });
+  }
+
+  if (req.method !== 'POST') {
+    return jsonResponse({ error: 'Method not allowed' }, 405);
+  }
+
+  const supabaseUrl = Deno.env.get('SUPABASE_URL');
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+  const vapidPublicKey = Deno.env.get('VAPID_PUBLIC_KEY');
+  const vapidPrivateKey = Deno.env.get('VAPID_PRIVATE_KEY');
+  const vapidSubject =
+    Deno.env.get('VAPID_SUBJECT') ?? 'mailto:nhacne@example.com';
+
+  if (!supabaseUrl || !serviceRoleKey || !vapidPublicKey || !vapidPrivateKey) {
+    return jsonResponse(
+      { error: 'Thiếu biến môi trường VAPID hoặc Supabase secrets.' },
+      500
+    );
+  }
+
+  webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
+
+  const supabaseAdmin = createClient(supabaseUrl, serviceRoleKey, {
+    auth: { persistSession: false },
+  });
+
+  let body: { mode?: string } = {};
+  try {
+    body = await req.json();
+  } catch {
+    body = {};
+  }
+
+  const mode = body.mode ?? 'cron';
+
+  async function sendToSubscriptions(
+    subs: PushSubscriptionRow[],
+    payload: Record<string, unknown>
+  ): Promise<{ sent: number; removed: number }> {
+    let sent = 0;
+    let removed = 0;
+    const payloadStr = JSON.stringify(payload);
+
+    await Promise.all(
+      subs.map(async (sub) => {
+        try {
+          await webpush.sendNotification(
+            {
+              endpoint: sub.endpoint,
+              keys: {
+                p256dh: sub.p256dh,
+                auth: sub.auth,
+              },
+            },
+            payloadStr
+          );
+          sent += 1;
+        } catch (err: unknown) {
+          const statusCode =
+            typeof err === 'object' && err !== null && 'statusCode' in err
+              ? Number((err as { statusCode?: number }).statusCode)
+              : 0;
+          // Subscription hết hạn hoặc người dùng đã thu hồi quyền -> xoá khỏi DB
+          if (statusCode === 404 || statusCode === 410) {
+            await supabaseAdmin
+              .from('push_subscriptions')
+              .delete()
+              .eq('id', sub.id);
+            removed += 1;
+          } else {
+            console.error('Lỗi gửi push:', err);
+          }
+        }
+      })
+    );
+
+    return { sent, removed };
+  }
+
+  // CHẾ ĐỘ 1: Gửi thông báo thử cho chính người dùng đang đăng nhập
+  if (mode === 'test') {
+    const authHeader = req.headers.get('Authorization') ?? '';
+    const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+    if (!token) {
+      return jsonResponse({ error: 'Chưa đăng nhập' }, 401);
+    }
+
+    const { data: userData, error: userErr } =
+      await supabaseAdmin.auth.getUser(token);
+    if (userErr || !userData.user) {
+      return jsonResponse({ error: 'Phiên đăng nhập không hợp lệ' }, 401);
+    }
+
+    const { data: subs, error: subErr } = await supabaseAdmin
+      .from('push_subscriptions')
+      .select('id, user_id, endpoint, p256dh, auth')
+      .eq('user_id', userData.user.id);
+
+    if (subErr) {
+      return jsonResponse({ error: subErr.message }, 500);
+    }
+
+    if (!subs || subs.length === 0) {
+      return jsonResponse(
+        { error: 'Chưa có thiết bị nào đăng ký nhận thông báo.' },
+        400
+      );
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const result = await sendToSubscriptions(subs as PushSubscriptionRow[], {
+      title: 'Nhắc Nè đang hoạt động! 🔔',
+      body: 'Thông báo đẩy đã kết nối thành công trên thiết bị này.',
+      date: today,
+      isTest: true,
+    });
+
+    return jsonResponse({ ok: true, ...result });
+  }
+
+  // CHẾ ĐỘ 2: Cron chạy mỗi phút -> xác thực bằng CRON_SECRET
+  const expectedSecret = Deno.env.get('CRON_SECRET') ?? '';
+  const providedSecret = req.headers.get('x-cron-secret') ?? '';
+  if (!expectedSecret || !timingSafeEqual(providedSecret, expectedSecret)) {
+    return jsonResponse({ error: 'Unauthorized cron request' }, 401);
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data: dueTasks, error: taskErr } = await supabaseAdmin
+    .from('tasks')
+    .select('id, user_id, title, date, time')
+    .eq('done', false)
+    .eq('reminded', false)
+    .not('remind_at', 'is', null)
+    .lte('remind_at', nowIso)
+    .limit(100);
+
+  if (taskErr) {
+    return jsonResponse({ error: taskErr.message }, 500);
+  }
+
+  const tasks = (dueTasks ?? []) as DueTaskRow[];
+  if (tasks.length === 0) {
+    return jsonResponse({ ok: true, processed: 0, sent: 0, removed: 0 });
+  }
+
+  // Gom danh sách user_id cần gửi để query push_subscriptions chỉ 1 lần
+  const userIds = Array.from(new Set(tasks.map((t) => t.user_id)));
+  const { data: allSubs, error: subsErr } = await supabaseAdmin
+    .from('push_subscriptions')
+    .select('id, user_id, endpoint, p256dh, auth')
+    .in('user_id', userIds);
+
+  if (subsErr) {
+    return jsonResponse({ error: subsErr.message }, 500);
+  }
+
+  const subsByUser = new Map<string, PushSubscriptionRow[]>();
+  for (const sub of (allSubs ?? []) as PushSubscriptionRow[]) {
+    const arr = subsByUser.get(sub.user_id) ?? [];
+    arr.push(sub);
+    subsByUser.set(sub.user_id, arr);
+  }
+
+  let totalSent = 0;
+  let totalRemoved = 0;
+
+  for (const task of tasks) {
+    const userSubs = subsByUser.get(task.user_id) ?? [];
+    if (userSubs.length > 0) {
+      const shortTime = task.time ? task.time.slice(0, 5) : '';
+      const res = await sendToSubscriptions(userSubs, {
+        title: task.title,
+        body: shortTime
+          ? `Nhắc việc lúc ${shortTime} · Nhắc Nè`
+          : 'Đã đến giờ làm việc này · Nhắc Nè',
+        taskId: task.id,
+        date: task.date,
+        time: shortTime,
+      });
+      totalSent += res.sent;
+      totalRemoved += res.removed;
+    }
+
+    await supabaseAdmin
+      .from('tasks')
+      .update({ reminded: true })
+      .eq('id', task.id);
+  }
+
+  return jsonResponse({
+    ok: true,
+    processed: tasks.length,
+    sent: totalSent,
+    removed: totalRemoved,
+  });
+});

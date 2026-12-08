@@ -1,0 +1,415 @@
+import { useState, type FormEvent } from 'react';
+import type { User } from '@supabase/supabase-js';
+import {
+  Bell,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  PlusSquare,
+  Share,
+  Smartphone,
+  Trash2,
+} from 'lucide-react';
+import type { Category, ThemeMode } from '../types/task';
+
+interface SettingsViewProps {
+  user: User | null;
+  isSupabaseConfigured: boolean;
+  onSignOut: () => Promise<void>;
+  onOpenLogin: () => void;
+  pushSupported: boolean;
+  iosNeedsInstall: boolean;
+  pushSubscribed: boolean;
+  pushBusy: boolean;
+  pushTesting: boolean;
+  onTogglePush: () => Promise<void>;
+  onSendTestPush: () => Promise<void>;
+  theme: ThemeMode;
+  onChangeTheme: (mode: ThemeMode) => void;
+  categories: Category[];
+  onSaveCategory: (category: Category) => Promise<Category>;
+  onDeleteCategory: (id: string) => Promise<void>;
+  onClearAll: () => Promise<void>;
+  onShowInfo: (msg: string) => void;
+  onReplayOnboarding: () => void;
+}
+
+const PRESET_COLORS = [
+  '#2F6FED',
+  '#E8772E',
+  '#2E9E6A',
+  '#8A8798',
+  '#5B4FE0',
+  '#EC4899',
+  '#0E8A7E',
+  '#D97706',
+];
+
+function getInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return 'NN';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+}
+
+export function SettingsView({
+  user,
+  isSupabaseConfigured,
+  onSignOut,
+  onOpenLogin,
+  pushSupported,
+  iosNeedsInstall,
+  pushSubscribed,
+  pushBusy,
+  pushTesting,
+  onTogglePush,
+  onSendTestPush,
+  theme,
+  onChangeTheme,
+  categories,
+  onSaveCategory,
+  onDeleteCategory,
+  onClearAll,
+  onShowInfo,
+  onReplayOnboarding,
+}: SettingsViewProps) {
+  const [showCategories, setShowCategories] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [newColor, setNewColor] = useState(PRESET_COLORS[4]);
+  const [confirmClear, setConfirmClear] = useState(false);
+
+  const displayName =
+    (user?.user_metadata?.full_name as string | undefined) ||
+    (user?.user_metadata?.name as string | undefined) ||
+    user?.email?.split('@')[0] ||
+    'Chế độ cục bộ';
+  const emailText = user?.email
+    ? user.email
+    : isSupabaseConfigured
+      ? 'Bấm để đăng nhập & đồng bộ đám mây'
+      : 'Chưa cấu hình .env.local (đang lưu trên máy)';
+
+  const notiStatusText = iosNeedsInstall
+    ? 'Cài lên Màn hình chính để bật trên iPhone'
+    : !pushSupported
+      ? 'Trình duyệt này chưa hỗ trợ Web Push'
+      : pushSubscribed
+        ? 'Đã bật trên thiết bị này'
+        : 'Đang tắt – bạn sẽ không nhận lời nhắc';
+
+  const notiStatusColor = pushSubscribed
+    ? 'text-[#1E7A4F] dark:text-[#4ADE80]'
+    : 'text-[#B42318] dark:text-[#FCA5A5]';
+
+  const handleAddCategory = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!newName.trim()) return;
+    await onSaveCategory({
+      id: '',
+      name: newName.trim(),
+      color: newColor,
+    });
+    setNewName('');
+  };
+
+  const themeOptions: { value: ThemeMode; label: string }[] = [
+    { value: 'light', label: 'Sáng' },
+    { value: 'dark', label: 'Tối' },
+    { value: 'system', label: 'Theo máy' },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3.5 pt-5 pb-6">
+      <h1 className="m-0 text-[28px] font-bold tracking-[-0.5px] text-[#1C1B29] dark:text-[#F2F1F8]">
+        Cài đặt
+      </h1>
+
+      {/* Thẻ tài khoản */}
+      <button
+        type="button"
+        onClick={() => {
+          if (!user && isSupabaseConfigured) {
+            onOpenLogin();
+          } else if (!user) {
+            onShowInfo(
+              'Điền VITE_SUPABASE_URL và VITE_SUPABASE_ANON_KEY vào .env.local để đăng nhập.'
+            );
+          }
+        }}
+        className="flex w-full items-center gap-3 rounded-[20px] border-0 bg-white dark:bg-[#1E1D29] p-3.5 text-left"
+      >
+        <span className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-[#EFEDFD] dark:bg-[#2B2650] text-[17px] font-bold text-[#4335C9] dark:text-[#C4BDFF]">
+          {user ? getInitials(displayName) : 'NN'}
+        </span>
+        <span className="flex flex-1 flex-col gap-[2px] min-w-0">
+          <span className="text-[16px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8] truncate">
+            {displayName}
+          </span>
+          <span className="text-[13px] text-[#6B6880] dark:text-[#A3A0B8] truncate">
+            {emailText}
+          </span>
+        </span>
+        <ChevronRight className="h-[18px] w-[18px] text-[#8A8798] flex-none" />
+      </button>
+
+      {/* Thẻ Thông báo nhắc việc (Web Push thật) */}
+      <section className="flex flex-col gap-3 rounded-[20px] bg-white dark:bg-[#1E1D29] p-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-[12px] bg-[#EFEDFD] dark:bg-[#2B2650] text-[#5B4FE0] dark:text-[#C4BDFF]">
+            <Bell className="h-5 w-5" strokeWidth={2} />
+          </span>
+          <span className="flex flex-1 flex-col gap-[2px]">
+            <span className="text-[15px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
+              Thông báo nhắc việc
+            </span>
+            <span className={`text-[12px] ${notiStatusColor}`}>
+              {notiStatusText}
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={pushSubscribed}
+            aria-label="Bật thông báo nhắc việc"
+            disabled={pushBusy || !pushSupported || iosNeedsInstall}
+            onClick={() => void onTogglePush()}
+            className={`flex h-8 w-[52px] flex-none items-center rounded-full border-0 p-[3px] transition-colors disabled:opacity-45 ${
+              pushSubscribed
+                ? 'justify-end bg-[#5B4FE0] dark:bg-[#6A5CF5]'
+                : 'justify-start bg-[#D6D4E2] dark:bg-[#3A384D]'
+            }`}
+          >
+            <span className="h-[26px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.2)]" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          disabled={pushTesting || !pushSubscribed}
+          onClick={() => void onSendTestPush()}
+          className="h-[44px] rounded-[14px] border border-[#E4E2EE] dark:border-[#34324A] bg-[#F9F8FC] dark:bg-[#171622] text-[14px] font-semibold text-[#4335C9] dark:text-[#C4BDFF] disabled:opacity-50"
+        >
+          {pushTesting ? 'Đang gửi thông báo thử...' : 'Gửi thông báo thử'}
+        </button>
+      </section>
+
+      {/* Hướng dẫn iPhone 3 bước có minh hoạ icon (làm nổi bật nếu đang mở trên iPhone chưa cài app) */}
+      <section
+        className={`flex flex-col gap-2.5 rounded-[20px] border p-4 ${
+          iosNeedsInstall
+            ? 'border-[#E8772E] bg-[#FFF1E6] dark:bg-[#3A2617] dark:border-[#FFB07A]/50'
+            : 'border-[#F6DDC2] dark:border-[#4D341F] bg-[#FFF6EC] dark:bg-[#2C1F14]'
+        }`}
+      >
+        <span className="text-[14px] font-bold text-[#7A3A0A] dark:text-[#FFB07A]">
+          {iosNeedsInstall
+            ? 'Bạn đang mở bằng Safari trên iPhone — làm 3 bước để bật thông báo:'
+            : 'Dùng iPhone? Làm 3 bước để nhận thông báo'}
+        </span>
+        <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
+          <li className="flex items-center gap-2.5 text-[13px] text-[#4A3520] dark:text-[#E8D0BD]">
+            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white dark:bg-[#3A2617] font-bold text-[#B4500F] dark:text-[#FFB07A]">
+              1
+            </span>
+            <span className="flex-1">Mở bằng Safari, bấm nút Chia sẻ</span>
+            <Share className="h-4 w-4 flex-none text-[#B4500F] dark:text-[#FFB07A]" />
+          </li>
+          <li className="flex items-center gap-2.5 text-[13px] text-[#4A3520] dark:text-[#E8D0BD]">
+            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white dark:bg-[#3A2617] font-bold text-[#B4500F] dark:text-[#FFB07A]">
+              2
+            </span>
+            <span className="flex-1">Chọn &ldquo;Thêm vào Màn hình chính&rdquo;</span>
+            <PlusSquare className="h-4 w-4 flex-none text-[#B4500F] dark:text-[#FFB07A]" />
+          </li>
+          <li className="flex items-center gap-2.5 text-[13px] text-[#4A3520] dark:text-[#E8D0BD]">
+            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white dark:bg-[#3A2617] font-bold text-[#B4500F] dark:text-[#FFB07A]">
+              3
+            </span>
+            <span className="flex-1">Mở app từ màn hình chính, bật thông báo</span>
+            <Smartphone className="h-4 w-4 flex-none text-[#B4500F] dark:text-[#FFB07A]" />
+          </li>
+        </ol>
+      </section>
+
+      {/* Giao diện Sáng / Tối / Theo máy */}
+      <section className="flex flex-col gap-2.5 rounded-[20px] bg-white dark:bg-[#1E1D29] p-4">
+        <span className="text-[15px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
+          Giao diện
+        </span>
+        <div
+          role="radiogroup"
+          aria-label="Giao diện"
+          className="grid grid-cols-3 gap-1 rounded-[14px] bg-[#F1F0F6] dark:bg-[#121119] p-1"
+        >
+          {themeOptions.map((opt) => {
+            const on = theme === opt.value;
+            return (
+              <button
+                key={opt.value}
+                role="radio"
+                aria-checked={on}
+                type="button"
+                onClick={() => onChangeTheme(opt.value)}
+                className={`h-10 rounded-[10px] border-0 text-[13px] transition-all ${
+                  on
+                    ? 'bg-white dark:bg-[#2B293B] font-bold text-[#1C1B29] dark:text-[#F2F1F8] shadow-[0_1px_3px_rgba(28,27,41,0.12)]'
+                    : 'bg-transparent font-medium text-[#6B6880] dark:text-[#A3A0B8]'
+                }`}
+              >
+                {opt.label}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Nhóm & màu sắc + Xoá dữ liệu / Đăng xuất */}
+      <section className="flex flex-col overflow-hidden rounded-[20px] bg-white dark:bg-[#1E1D29]">
+        <button
+          type="button"
+          onClick={() => setShowCategories((v) => !v)}
+          className="flex min-h-[56px] w-full items-center gap-3 border-0 border-b border-[#F1F0F6] dark:border-[#2A2838] bg-transparent px-4 text-left text-[#1C1B29] dark:text-[#F2F1F8]"
+        >
+          <span className="flex gap-[3px]">
+            {categories.slice(0, 3).map((cat) => (
+              <span
+                key={cat.id}
+                className="h-2 w-2 rounded-full"
+                style={{ backgroundColor: cat.color }}
+              />
+            ))}
+          </span>
+          <span className="flex-1 text-[15px] font-medium">Nhóm &amp; màu sắc</span>
+          {showCategories ? (
+            <ChevronDown className="h-[18px] w-[18px] text-[#8A8798]" />
+          ) : (
+            <ChevronRight className="h-[18px] w-[18px] text-[#8A8798]" />
+          )}
+        </button>
+
+        {showCategories && (
+          <div className="flex flex-col gap-3 border-b border-[#F1F0F6] dark:border-[#2A2838] bg-[#F9F8FC] dark:bg-[#171622] p-4">
+            <div className="flex flex-col gap-2">
+              {categories.map((cat) => (
+                <div
+                  key={cat.id}
+                  className="flex items-center justify-between rounded-[14px] bg-white dark:bg-[#1E1D29] px-3 py-2"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      className="h-3.5 w-3.5 rounded-full"
+                      style={{ backgroundColor: cat.color }}
+                    />
+                    <span className="text-[14px] font-medium text-[#1C1B29] dark:text-[#F2F1F8]">
+                      {cat.name}
+                    </span>
+                  </div>
+                  {categories.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => void onDeleteCategory(cat.id)}
+                      aria-label={`Xoá nhóm ${cat.name}`}
+                      className="flex h-9 w-9 items-center justify-center rounded-xl border-0 bg-transparent text-[#8A8798] hover:text-[#B42318]"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <form onSubmit={handleAddCategory} className="flex flex-col gap-2.5">
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Tên nhóm mới (vd: Thể thao)"
+                  className="h-[44px] flex-1 rounded-[14px] border border-[#E4E2EE] dark:border-[#34324A] bg-white dark:bg-[#1E1D29] px-3 text-[14px] text-[#1C1B29] dark:text-[#F2F1F8] outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={!newName.trim()}
+                  aria-label="Thêm nhóm"
+                  className="flex h-[44px] w-[44px] flex-none items-center justify-center rounded-[14px] border-0 bg-[#5B4FE0] dark:bg-[#6A5CF5] text-white disabled:opacity-40"
+                >
+                  <Plus className="h-5 w-5" />
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {PRESET_COLORS.map((hex) => (
+                  <button
+                    key={hex}
+                    type="button"
+                    onClick={() => setNewColor(hex)}
+                    aria-label={`Chọn màu ${hex}`}
+                    className={`h-7 w-7 rounded-full border-0 transition-transform ${
+                      newColor === hex
+                        ? 'scale-110 ring-2 ring-offset-2 ring-[#5B4FE0] dark:ring-offset-[#171622]'
+                        : 'opacity-80'
+                    }`}
+                    style={{ backgroundColor: hex }}
+                  />
+                ))}
+              </div>
+            </form>
+          </div>
+        )}
+
+        {/* Xem lại màn hình chào mừng */}
+        <button
+          type="button"
+          onClick={onReplayOnboarding}
+          className="flex min-h-[56px] w-full items-center justify-between border-0 border-b border-[#F1F0F6] dark:border-[#2A2838] bg-transparent px-4 text-left text-[15px] font-medium text-[#1C1B29] dark:text-[#F2F1F8]"
+        >
+          <span>Xem lại giới thiệu ứng dụng</span>
+          <ChevronRight className="h-[18px] w-[18px] text-[#8A8798]" />
+        </button>
+
+        {/* Xoá toàn bộ công việc */}
+        {!confirmClear ? (
+          <button
+            type="button"
+            onClick={() => setConfirmClear(true)}
+            className={`min-h-[56px] border-0 bg-transparent px-4 text-left text-[15px] font-medium text-[#6B6880] dark:text-[#A3A0B8] ${
+              user ? 'border-b border-[#F1F0F6] dark:border-[#2A2838]' : ''
+            }`}
+          >
+            Xoá toàn bộ công việc
+          </button>
+        ) : (
+          <div className="flex items-center gap-2 border-b border-[#F1F0F6] dark:border-[#2A2838] p-3">
+            <button
+              type="button"
+              onClick={() => setConfirmClear(false)}
+              className="h-[44px] flex-1 rounded-[14px] border border-[#E4E2EE] dark:border-[#34324A] bg-transparent text-[14px] font-medium text-[#1C1B29] dark:text-[#F2F1F8]"
+            >
+              Huỷ
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await onClearAll();
+                setConfirmClear(false);
+              }}
+              className="h-[44px] flex-1 rounded-[14px] border-0 bg-[#B42318] text-[14px] font-semibold text-white"
+            >
+              Chắc chắn xoá
+            </button>
+          </div>
+        )}
+
+        {/* Đăng xuất */}
+        {user && (
+          <button
+            type="button"
+            onClick={() => void onSignOut()}
+            className="min-h-[56px] border-0 bg-transparent px-4 text-left text-[15px] font-semibold text-[#B42318] dark:text-[#FCA5A5]"
+          >
+            Đăng xuất
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
