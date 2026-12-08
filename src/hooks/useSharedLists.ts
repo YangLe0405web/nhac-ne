@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-export type SharedItemSection = 'task' | 'packing';
+export type SharedItemSection = 'task' | 'packing' | 'place';
+export type SharedListType = 'general' | 'trip';
 
 export interface SharedList {
   id: string;
   name: string;
   ownerId: string;
   inviteCode: string;
+  listType: SharedListType;
+  location: string;
   eventDate: string | null; // YYYY-MM-DD
   eventNote: string;
   createdAt: string;
@@ -45,7 +48,9 @@ export function useSharedLists(
     try {
       const { data, error } = await supabase
         .from('shared_lists')
-        .select('id, name, owner_id, invite_code, event_date, event_note, created_at')
+        .select(
+          'id, name, owner_id, invite_code, list_type, location, event_date, event_note, created_at'
+        )
         .order('created_at', { ascending: true });
 
       if (error) throw error;
@@ -54,6 +59,8 @@ export function useSharedLists(
         name: row.name as string,
         ownerId: row.owner_id as string,
         inviteCode: row.invite_code as string,
+        listType: (row.list_type === 'trip' ? 'trip' : 'general') as SharedListType,
+        location: (row.location as string | null) ?? '',
         eventDate: (row.event_date as string | null) ?? null,
         eventNote: (row.event_note as string | null) ?? '',
         createdAt: row.created_at as string,
@@ -63,7 +70,7 @@ export function useSharedLists(
         prev && mapped.some((l) => l.id === prev) ? prev : mapped[0]?.id ?? null
       );
     } catch {
-      // Bảng có thể chưa chạy migration 004/005
+      // Bảng có thể chưa chạy migration 004/005/006
     } finally {
       setLoading(false);
     }
@@ -89,18 +96,25 @@ export function useSharedLists(
 
     if (!itemsRes.error && itemsRes.data) {
       setItems(
-        itemsRes.data.map((row) => ({
-          id: row.id as string,
-          listId: row.list_id as string,
-          title: row.title as string,
-          section: ((row.section as string | null) === 'packing'
-            ? 'packing'
-            : 'task') as SharedItemSection,
-          dueDate: (row.due_date as string | null) ?? null,
-          done: Boolean(row.done),
-          doneByName: (row.done_by_name as string | null) ?? null,
-          createdAt: row.created_at as string,
-        }))
+        itemsRes.data.map((row) => {
+          const rawSection = row.section as string | null;
+          const section: SharedItemSection =
+            rawSection === 'packing'
+              ? 'packing'
+              : rawSection === 'place'
+                ? 'place'
+                : 'task';
+          return {
+            id: row.id as string,
+            listId: row.list_id as string,
+            title: row.title as string,
+            section,
+            dueDate: (row.due_date as string | null) ?? null,
+            done: Boolean(row.done),
+            doneByName: (row.done_by_name as string | null) ?? null,
+            createdAt: row.created_at as string,
+          };
+        })
       );
     }
     if (!membersRes.error && typeof membersRes.count === 'number') {
@@ -116,7 +130,6 @@ export function useSharedLists(
     void loadListDetails(selectedListId);
   }, [selectedListId, loadListDetails]);
 
-  // Realtime cho danh sách và các mục đang mở
   useEffect(() => {
     const client = supabase;
     if (!client || !selectedListId) return;
@@ -155,20 +168,29 @@ export function useSharedLists(
   }, [selectedListId, loadListDetails, loadLists]);
 
   const createList = useCallback(
-    async (name: string, eventDate: string | null = null) => {
+    async (
+      name: string,
+      eventDate: string | null = null,
+      listType: SharedListType = 'general',
+      location = ''
+    ) => {
       if (!supabase || !userId || !name.trim()) return;
       const { data, error } = await supabase
         .from('shared_lists')
         .insert({
           name: name.trim(),
           owner_id: userId,
+          list_type: listType,
+          location: location.trim(),
           event_date: eventDate || null,
         })
-        .select('id, name, owner_id, invite_code, event_date, event_note, created_at')
+        .select(
+          'id, name, owner_id, invite_code, list_type, location, event_date, event_note, created_at'
+        )
         .single();
       if (error) {
         onNotify?.(
-          'Không tạo được danh sách. Hãy chạy SQL 004 & 005 trên Supabase trước nhé.'
+          'Không tạo được nhóm. Hãy chạy SQL 006_shared_trip_places.sql trên Supabase trước nhé.'
         );
         return;
       }
@@ -177,6 +199,8 @@ export function useSharedLists(
         name: data.name as string,
         ownerId: data.owner_id as string,
         inviteCode: data.invite_code as string,
+        listType: (data.list_type === 'trip' ? 'trip' : 'general') as SharedListType,
+        location: (data.location as string | null) ?? '',
         eventDate: (data.event_date as string | null) ?? null,
         eventNote: (data.event_note as string | null) ?? '',
         createdAt: data.created_at as string,
@@ -191,20 +215,28 @@ export function useSharedLists(
   const updateListSettings = useCallback(
     async (
       listId: string,
-      patch: { name: string; eventDate: string | null; eventNote: string }
+      patch: {
+        name: string;
+        listType: SharedListType;
+        location: string;
+        eventDate: string | null;
+        eventNote: string;
+      }
     ) => {
       if (!supabase) return;
       const { error } = await supabase
         .from('shared_lists')
         .update({
           name: patch.name.trim(),
+          list_type: patch.listType,
+          location: patch.location.trim(),
           event_date: patch.eventDate || null,
           event_note: patch.eventNote.trim(),
         })
         .eq('id', listId);
 
       if (error) {
-        onNotify?.('Chưa lưu được cài đặt nhóm. Hãy chạy SQL 005 trên Supabase nhé.');
+        onNotify?.('Chưa lưu được cài đặt nhóm. Hãy chạy SQL 006 trên Supabase nhé.');
         return;
       }
 
@@ -214,6 +246,8 @@ export function useSharedLists(
             ? {
                 ...l,
                 name: patch.name.trim(),
+                listType: patch.listType,
+                location: patch.location.trim(),
                 eventDate: patch.eventDate || null,
                 eventNote: patch.eventNote.trim(),
               }
@@ -260,7 +294,7 @@ export function useSharedLists(
         created_by: userId,
       });
       if (error) {
-        onNotify?.('Không thể thêm mục. Hãy chạy SQL 005 trên Supabase trước nhé.');
+        onNotify?.('Không thể thêm mục. Hãy chạy SQL 006 trên Supabase trước nhé.');
         return;
       }
       await loadListDetails(selectedListId);
