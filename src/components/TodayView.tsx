@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Flame, Sparkles } from 'lucide-react';
+import { Flame, Sparkles, Users } from 'lucide-react';
+import type { SharedList } from '../hooks/useSharedLists';
 import {
   calculateStreak,
   formatVietnameseDayMonth,
@@ -15,19 +16,23 @@ import { TaskCard } from './TaskCard';
 interface TodayViewProps {
   tasks: Task[];
   categories: Category[];
+  sharedEvents: SharedList[];
   showLunar: boolean;
   onToggleDone: (task: Task) => void;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
+  onOpenSharedList: (listId: string) => void;
 }
 
 export function TodayView({
   tasks,
   categories,
+  sharedEvents,
   showLunar,
   onToggleDone,
   onEdit,
   onDelete,
+  onOpenSharedList,
 }: TodayViewProps) {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const today = getTodayDateString();
@@ -40,6 +45,11 @@ export function TodayView({
   const allTodayTasks = useMemo(
     () => sortTasksForDay(tasks.filter((t) => t.date === today)),
     [tasks, today]
+  );
+
+  const todayEvents = useMemo(
+    () => sharedEvents.filter((l) => l.eventDate === today),
+    [sharedEvents, today]
   );
 
   const visibleTasks = useMemo(() => {
@@ -142,9 +152,40 @@ export function TodayView({
         })}
       </nav>
 
+      {/* Sự kiện nhóm chung diễn ra hôm nay */}
+      {todayEvents.length > 0 && (
+        <div className="mt-3 flex flex-col gap-2">
+          {todayEvents.map((ev) => (
+            <button
+              key={ev.id}
+              type="button"
+              onClick={() => onOpenSharedList(ev.id)}
+              className="flex w-full items-center gap-3 rounded-[18px] border border-[#D8D3FA] dark:border-[#3A3368] bg-[#EFEDFD] dark:bg-[#2B2650] px-3.5 py-3 text-left"
+            >
+              <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-[#5B4FE0] dark:bg-[#6A5CF5] text-white">
+                <Users className="h-5 w-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[11px] font-bold uppercase tracking-wide text-[#4335C9] dark:text-[#C4BDFF]">
+                  Sự kiện nhóm hôm nay
+                </span>
+                <span className="block text-[15px] font-bold text-[#1C1B29] dark:text-[#F2F1F8] truncate">
+                  {ev.name}
+                </span>
+                {ev.eventNote && (
+                  <span className="block text-[12px] text-[#4A475C] dark:text-[#C4BDFF]/85 truncate">
+                    {ev.eventNote}
+                  </span>
+                )}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Danh sách công việc */}
       <div className="mt-3 flex flex-col gap-2.5">
-        {visibleTasks.length === 0 ? (
+        {visibleTasks.length === 0 && todayEvents.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-[20px] bg-white/80 dark:bg-[#1E1D29]/80 px-6 py-12 text-center shadow-[0_1px_2px_rgba(28,27,41,0.04)]">
             <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EFEDFD] dark:bg-[#2B2650] text-[#5B4FE0] dark:text-[#C4BDFF]">
               <Sparkles className="h-6 w-6" />

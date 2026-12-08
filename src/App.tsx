@@ -407,10 +407,15 @@ export function App() {
           <TodayView
             tasks={tasks}
             categories={categories}
+            sharedEvents={shared.lists}
             showLunar={showLunar}
             onToggleDone={(task) => void toggleTaskDone(task)}
             onEdit={setEditingTask}
             onDelete={handleDeleteWithUndo}
+            onOpenSharedList={(listId) => {
+              shared.setSelectedListId(listId);
+              setActiveTab('shared');
+            }}
           />
         )}
 
@@ -420,12 +425,17 @@ export function App() {
             onSelectDate={setSelectedWeekDate}
             tasks={tasks}
             categories={categories}
+            sharedEvents={shared.lists}
             showLunar={showLunar}
             onToggleDone={(task) => void toggleTaskDone(task)}
             onEdit={setEditingTask}
             onDelete={handleDeleteWithUndo}
             onOpenSummary={() => setShowSummaryModal(true)}
             onRolloverPending={handleRolloverPending}
+            onOpenSharedList={(listId) => {
+              shared.setSelectedListId(listId);
+              setActiveTab('shared');
+            }}
           />
         )}
 

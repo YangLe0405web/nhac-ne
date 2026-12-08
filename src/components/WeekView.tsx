@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { addDays } from 'date-fns';
 import { AnimatePresence } from 'framer-motion';
-import { ArrowRightCircle, ChevronLeft, ChevronRight, Share2, Sparkles } from 'lucide-react';
+import { ArrowRightCircle, ChevronLeft, ChevronRight, Share2, Sparkles, Users } from 'lucide-react';
+import type { SharedList } from '../hooks/useSharedLists';
 import {
   calculateStreak,
   formatWeekDayHeading,
@@ -21,12 +22,14 @@ interface WeekViewProps {
   onSelectDate: (dateStr: string) => void;
   tasks: Task[];
   categories: Category[];
+  sharedEvents: SharedList[];
   showLunar: boolean;
   onToggleDone: (task: Task) => void;
   onEdit: (task: Task) => void;
   onDelete: (task: Task) => void;
   onOpenSummary: () => void;
   onRolloverPending: (pendingTasks: Task[], nextMondayStr: string) => Promise<void>;
+  onOpenSharedList: (listId: string) => void;
 }
 
 export function WeekView({
@@ -34,12 +37,14 @@ export function WeekView({
   onSelectDate,
   tasks,
   categories,
+  sharedEvents,
   showLunar,
   onToggleDone,
   onEdit,
   onDelete,
   onOpenSummary,
   onRolloverPending,
+  onOpenSharedList,
 }: WeekViewProps) {
   const today = getTodayDateString();
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
@@ -81,6 +86,22 @@ export function WeekView({
   );
 
   const streak = useMemo(() => calculateStreak(tasks, today), [tasks, today]);
+
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, SharedList[]>();
+    for (const ev of sharedEvents) {
+      if (!ev.eventDate) continue;
+      const list = map.get(ev.eventDate) ?? [];
+      list.push(ev);
+      map.set(ev.eventDate, list);
+    }
+    return map;
+  }, [sharedEvents]);
+
+  const selectedDayEvents = useMemo(
+    () => eventsByDate.get(selectedDate) ?? [],
+    [eventsByDate, selectedDate]
+  );
 
   const selectedDayTasks = useMemo(
     () => sortTasksForDay(tasksByDate.get(selectedDate) ?? []),
@@ -137,7 +158,11 @@ export function WeekView({
           const isSelected = day.dateStr === selectedDate;
           const isToday = day.dateStr === today;
           const dayTasks = tasksByDate.get(day.dateStr) ?? [];
-          const dots = dayTasks.slice(0, 3);
+          const dayEvents = eventsByDate.get(day.dateStr) ?? [];
+          const dotColors = [
+            ...dayEvents.map(() => '#5B4FE0'),
+            ...dayTasks.map((t) => categoryMap.get(t.categoryId)?.color ?? '#8A8798'),
+          ].slice(0, 3);
 
           return (
             <button
@@ -166,18 +191,15 @@ export function WeekView({
                 </span>
               )}
               <span className="flex h-[6px] items-center gap-[3px]">
-                {dots.map((t) => {
-                  const catColor = categoryMap.get(t.categoryId)?.color ?? '#8A8798';
-                  return (
-                    <span
-                      key={t.id}
-                      className="h-[5px] w-[5px] rounded-full"
-                      style={{
-                        backgroundColor: isSelected ? '#FFFFFF' : catColor,
-                      }}
-                    />
-                  );
-                })}
+                {dotColors.map((color, idx) => (
+                  <span
+                    key={idx}
+                    className="h-[5px] w-[5px] rounded-full"
+                    style={{
+                      backgroundColor: isSelected ? '#FFFFFF' : color,
+                    }}
+                  />
+                ))}
               </span>
             </button>
           );
@@ -247,9 +269,35 @@ export function WeekView({
         </span>
       </div>
 
-      {/* Danh sách việc của ngày đang chọn */}
+      {/* Danh sách sự kiện nhóm & việc của ngày đang chọn */}
       <div className="flex flex-col gap-2.5">
-        {selectedDayTasks.length === 0 ? (
+        {selectedDayEvents.map((ev) => (
+          <button
+            key={ev.id}
+            type="button"
+            onClick={() => onOpenSharedList(ev.id)}
+            className="flex w-full items-center gap-3 rounded-[18px] border border-[#D8D3FA] dark:border-[#3A3368] bg-[#EFEDFD] dark:bg-[#2B2650] px-3.5 py-3 text-left"
+          >
+            <span className="flex h-9 w-9 flex-none items-center justify-center rounded-xl bg-[#5B4FE0] dark:bg-[#6A5CF5] text-white">
+              <Users className="h-4 w-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[11px] font-bold uppercase tracking-wide text-[#4335C9] dark:text-[#C4BDFF]">
+                Sự kiện nhóm chung
+              </span>
+              <span className="block text-[15px] font-bold text-[#1C1B29] dark:text-[#F2F1F8] truncate">
+                {ev.name}
+              </span>
+              {ev.eventNote && (
+                <span className="block text-[12px] text-[#4A475C] dark:text-[#C4BDFF]/85 truncate">
+                  {ev.eventNote}
+                </span>
+              )}
+            </span>
+          </button>
+        ))}
+
+        {selectedDayTasks.length === 0 && selectedDayEvents.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-[20px] bg-white/80 dark:bg-[#1E1D29]/80 px-6 py-10 text-center">
             <div className="mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EFEDFD] dark:bg-[#2B2650] text-[#5B4FE0] dark:text-[#C4BDFF]">
               <Sparkles className="h-5 w-5" />
