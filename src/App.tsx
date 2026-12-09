@@ -20,6 +20,7 @@ import { usePushNotifications } from './hooks/usePushNotifications';
 import { useSharedLists } from './hooks/useSharedLists';
 import { useTasks } from './hooks/useTasks';
 import { useTheme } from './hooks/useTheme';
+import { unlockAlarmAudio } from './lib/alarmAudio';
 import {
   calculateStreak,
   formatWeekRangeLabel,
@@ -195,7 +196,23 @@ export function App() {
     activeAlarm,
     dismissAlarm,
     triggerTestAlarm,
+    triggerAlarmForTask,
   } = useAlarmScheduler(tasks);
+
+  // Mở khoá audio ngay ở lần chạm đầu tiên để iOS/Chrome cho phép reo chuông khi tới giờ
+  useEffect(() => {
+    const onFirstTouch = () => {
+      unlockAlarmAudio();
+      window.removeEventListener('pointerdown', onFirstTouch);
+      window.removeEventListener('keydown', onFirstTouch);
+    };
+    window.addEventListener('pointerdown', onFirstTouch, { passive: true });
+    window.addEventListener('keydown', onFirstTouch, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onFirstTouch);
+      window.removeEventListener('keydown', onFirstTouch);
+    };
+  }, []);
 
   const {
     supported: pushSupported,
@@ -272,6 +289,7 @@ export function App() {
     const params = new URLSearchParams(window.location.search);
     const dateParam = params.get('date');
     const actionParam = params.get('action');
+    const alarmParam = params.get('alarm');
     const taskIdParam = params.get('taskId');
     const weeklyPlanParam = params.get('weeklyPlan');
 
@@ -294,6 +312,17 @@ export function App() {
         setSelectedWeekDate(dateParam);
         setActiveTab('week');
       }
+    }
+
+    if (alarmParam === '1' && taskIdParam) {
+      const target = tasks.find((t) => t.id === taskIdParam);
+      if (!target) return;
+      handledUrlActionRef.current = true;
+      if (alarmEnabled && !target.done) {
+        triggerAlarmForTask(target);
+      }
+      window.history.replaceState({}, '', '/');
+      return;
     }
 
     if (actionParam && taskIdParam) {
@@ -321,7 +350,7 @@ export function App() {
       handledUrlActionRef.current = true;
       window.history.replaceState({}, '', '/');
     }
-  }, [tasks, toggleTaskDone, updateTask, showToast]);
+  }, [tasks, toggleTaskDone, updateTask, showToast, alarmEnabled, triggerAlarmForTask]);
 
   // Kiểm tra dữ liệu localStorage từ Giai đoạn 1 khi người dùng vừa đăng nhập Supabase
   const [localMigrationCount, setLocalMigrationCount] = useState(0);

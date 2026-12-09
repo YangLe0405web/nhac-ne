@@ -129,6 +129,10 @@ self.addEventListener('notificationclick', (event: SWNotificationClickEvent) => 
   if (taskId && (action === 'done' || action === 'snooze')) {
     params.set('action', action);
     params.set('taskId', taskId);
+  } else if (taskId) {
+    // Khi bấm thẳng vào thông báo việc -> mở màn hình báo thức + chuông quân đội
+    params.set('alarm', '1');
+    params.set('taskId', taskId);
   }
 
   const query = params.toString();
