@@ -650,10 +650,15 @@ export function App() {
 
       <AlarmOverlay
         alarm={activeAlarm}
+        categories={categories}
         onDismiss={dismissAlarm}
-        onSnooze={(task) => {
+        onSnooze={(task, minutes) => {
           dismissAlarm();
-          const snoozeDate = new Date(Date.now() + 10 * 60 * 1000);
+          if (!task) {
+            showToast({ message: `Đã hoãn báo thức thử thêm ${minutes} phút` }, 3000);
+            return;
+          }
+          const snoozeDate = new Date(Date.now() + minutes * 60 * 1000);
           const hh = String(snoozeDate.getHours()).padStart(2, '0');
           const mm = String(snoozeDate.getMinutes()).padStart(2, '0');
           void updateTask(task.id, {
@@ -661,12 +666,17 @@ export function App() {
             time: `${hh}:${mm}`,
             remindOffsetMin: 0,
           });
-          showToast({ message: `Đã hoãn báo thức "${task.title}" thêm 10 phút` }, 3500);
+          showToast(
+            { message: `Đã hoãn báo thức "${task.title}" thêm ${minutes} phút` },
+            3500
+          );
         }}
         onComplete={(task) => {
           dismissAlarm();
-          if (!task.done) void toggleTaskDone(task);
-          showToast({ message: `Đã hoàn thành: ${task.title}` }, 3000);
+          if (task && !task.done) {
+            void toggleTaskDone(task);
+            showToast({ message: `Đã hoàn thành: ${task.title}` }, 3000);
+          }
         }}
       />
     </div>
