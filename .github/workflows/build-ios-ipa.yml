@@ -42,7 +42,7 @@ jobs:
             cp public/ios-app-icon-1024.png "$f"
           done
 
-      - name: Archive unsigned iOS App with Xcode
+      - name: Archive unsigned iOS App with Xcode (tương thích iOS 15+)
         run: |
           cd ios/App
           if [ -d "App.xcworkspace" ]; then
@@ -52,6 +52,7 @@ jobs:
               -configuration Release \
               -sdk iphoneos \
               -archivePath build/App.xcarchive \
+              IPHONEOS_DEPLOYMENT_TARGET=15.0 \
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
@@ -63,6 +64,7 @@ jobs:
               -configuration Release \
               -sdk iphoneos \
               -archivePath build/App.xcarchive \
+              IPHONEOS_DEPLOYMENT_TARGET=15.0 \
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
@@ -72,8 +74,10 @@ jobs:
       - name: Embed military alarm sound & package clean NhacNe-iOS.ipa
         run: |
           APP_PATH="ios/App/build/App.xcarchive/Products/Applications/App.app"
+          /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 15.0" "$APP_PATH/Info.plist" || true
           cp public/sounds/military-alarm.wav "$APP_PATH/military-alarm.wav"
           rm -rf "$APP_PATH/_CodeSignature"
+          find "$APP_PATH" -name "_CodeSignature" -type d -exec rm -rf {} + 2>/dev/null || true
           mkdir -p ipa_out/Payload
           cp -R "$APP_PATH" ipa_out/Payload/
           cd ipa_out
