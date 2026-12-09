@@ -34,42 +34,46 @@ jobs:
           npx cap add ios
           npx cap sync ios
 
-      - name: Configure iOS Info.plist permissions
+      - name: Replace default Capacitor AppIcon with Nhắc Nè 1024x1024 icon
         run: |
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes array" ios/App/App/Info.plist || true
-          /usr/libexec/PlistBuddy -c "Add :UIBackgroundModes:0 string remote-notification" ios/App/App/Info.plist || true
+          ICON_DIR="ios/App/App/Assets.xcassets/AppIcon.appiconset"
+          cp public/ios-app-icon-1024.png "$ICON_DIR/AppIcon-512@2x.png"
+          for f in "$ICON_DIR"/*.png; do
+            cp public/ios-app-icon-1024.png "$f"
+          done
 
-      - name: Build unsigned iOS .app with Xcode
+      - name: Archive unsigned iOS App with Xcode
         run: |
           cd ios/App
           if [ -d "App.xcworkspace" ]; then
-            xcodebuild \
+            xcodebuild archive \
               -workspace App.xcworkspace \
               -scheme App \
               -configuration Release \
               -sdk iphoneos \
-              -derivedDataPath build \
+              -archivePath build/App.xcarchive \
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
-              build
+              AD_HOC_CODE_SIGNING_ALLOWED=YES
           else
-            xcodebuild \
+            xcodebuild archive \
               -project App.xcodeproj \
               -scheme App \
               -configuration Release \
               -sdk iphoneos \
-              -derivedDataPath build \
+              -archivePath build/App.xcarchive \
               CODE_SIGNING_ALLOWED=NO \
               CODE_SIGNING_REQUIRED=NO \
               CODE_SIGN_IDENTITY="" \
-              build
+              AD_HOC_CODE_SIGNING_ALLOWED=YES
           fi
 
-      - name: Embed military alarm sound & package NhacNe-iOS.ipa
+      - name: Embed military alarm sound & package clean NhacNe-iOS.ipa
         run: |
-          APP_PATH="ios/App/build/Build/Products/Release-iphoneos/App.app"
+          APP_PATH="ios/App/build/App.xcarchive/Products/Applications/App.app"
           cp public/sounds/military-alarm.wav "$APP_PATH/military-alarm.wav"
+          rm -rf "$APP_PATH/_CodeSignature"
           mkdir -p ipa_out/Payload
           cp -R "$APP_PATH" ipa_out/Payload/
           cd ipa_out

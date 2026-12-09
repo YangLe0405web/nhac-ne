@@ -51,4 +51,5 @@ renderPng(makeIconSvg(192, false), 'pwa-192x192.png');
 renderPng(makeIconSvg(512, false), 'pwa-512x512.png');
 renderPng(makeIconSvg(512, true), 'pwa-maskable-512x512.png');
 renderPng(makeIconSvg(180, true), 'apple-touch-icon.png');
+renderPng(makeIconSvg(1024, true), 'ios-app-icon-1024.png');
 renderPng(makeSplashSvg(1170, 2532), 'apple-splash-1170x2532.png');
