@@ -1,7 +1,16 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { addDays } from 'date-fns';
 import { AnimatePresence } from 'framer-motion';
-import { ArrowRightCircle, ChevronLeft, ChevronRight, Share2, Sparkles, Users } from 'lucide-react';
+import {
+  ArrowRightCircle,
+  ChevronLeft,
+  ChevronRight,
+  LayoutGrid,
+  List,
+  Share2,
+  Sparkles,
+  Users,
+} from 'lucide-react';
 import type { SharedList } from '../hooks/useSharedLists';
 import {
   calculateStreak,
@@ -16,6 +25,7 @@ import { formatLunarShort } from '../lib/lunarCalendar';
 import { sortTasksForDay } from '../lib/taskSorting';
 import type { Category, Task } from '../types/task';
 import { TaskCard } from './TaskCard';
+import { WeekTimetable } from './WeekTimetable';
 
 interface WeekViewProps {
   selectedDate: string;
@@ -30,6 +40,7 @@ interface WeekViewProps {
   onOpenSummary: () => void;
   onRolloverPending: (pendingTasks: Task[], nextMondayStr: string) => Promise<void>;
   onOpenSharedList: (listId: string) => void;
+  onQuickCreateAt: (title: string, date: string, time: string) => Promise<void>;
 }
 
 export function WeekView({
@@ -45,7 +56,9 @@ export function WeekView({
   onOpenSummary,
   onRolloverPending,
   onOpenSharedList,
+  onQuickCreateAt,
 }: WeekViewProps) {
+  const [viewMode, setViewMode] = useState<'list' | 'timetable'>('list');
   const today = getTodayDateString();
   const weekDays = useMemo(() => getWeekDays(selectedDate), [selectedDate]);
   const categoryMap = useMemo(
@@ -148,7 +161,57 @@ export function WeekView({
         </div>
       </header>
 
-      {/* Dải 7 ngày T2 -> CN giống Tuan.dc.html */}
+      {/* Thanh chuyển kiểu xem: Danh sách | Thời khoá biểu */}
+      <div
+        role="tablist"
+        aria-label="Kiểu xem tuần"
+        className="mt-4 grid grid-cols-2 gap-1 rounded-[16px] bg-[#ECEAF3] dark:bg-[#1E1D29] p-1"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'list'}
+          onClick={() => setViewMode('list')}
+          className={`flex h-[38px] items-center justify-center gap-1.5 rounded-[12px] border-0 text-[13px] transition-all ${
+            viewMode === 'list'
+              ? 'bg-white dark:bg-[#2B293B] font-bold text-[#1C1B29] dark:text-[#F2F1F8] shadow-[0_1px_3px_rgba(28,27,41,0.12)]'
+              : 'bg-transparent font-medium text-[#6B6880] dark:text-[#A3A0B8]'
+          }`}
+        >
+          <List className="h-4 w-4" />
+          Danh sách
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={viewMode === 'timetable'}
+          onClick={() => setViewMode('timetable')}
+          className={`flex h-[38px] items-center justify-center gap-1.5 rounded-[12px] border-0 text-[13px] transition-all ${
+            viewMode === 'timetable'
+              ? 'bg-white dark:bg-[#2B293B] font-bold text-[#1C1B29] dark:text-[#F2F1F8] shadow-[0_1px_3px_rgba(28,27,41,0.12)]'
+              : 'bg-transparent font-medium text-[#6B6880] dark:text-[#A3A0B8]'
+          }`}
+        >
+          <LayoutGrid className="h-4 w-4" />
+          Thời khoá biểu
+        </button>
+      </div>
+
+      {viewMode === 'timetable' ? (
+        <WeekTimetable
+          selectedDate={selectedDate}
+          onSelectDate={onSelectDate}
+          tasks={tasks}
+          categories={categories}
+          sharedEvents={sharedEvents}
+          showLunar={showLunar}
+          onEditTask={onEdit}
+          onOpenSharedList={onOpenSharedList}
+          onQuickCreateAt={onQuickCreateAt}
+        />
+      ) : (
+        <>
+          {/* Dải 7 ngày T2 -> CN giống Tuan.dc.html */}
       <div
         role="tablist"
         aria-label="Chọn ngày"
@@ -319,9 +382,11 @@ export function WeekView({
                 onDelete={onDelete}
               />
             ))}
-          </AnimatePresence>
-        )}
-      </div>
+            </AnimatePresence>
+          )}
+        </div>
+        </>
+      )}
     </div>
   );
 }

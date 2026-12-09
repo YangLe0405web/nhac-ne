@@ -515,6 +515,19 @@ export function App() {
               shared.setSelectedListId(listId);
               setActiveTab('shared');
             }}
+            onQuickCreateAt={async (title, date, time) => {
+              await addTask({
+                title,
+                note: '',
+                date,
+                time,
+                remindOffsetMin: 15,
+                repeat: 'none',
+                categoryId: defaultCategoryId,
+              });
+              maybePromptPushPermission();
+              showToast({ message: `Đã thêm "${title}" lúc ${time}` }, 3000);
+            }}
           />
         )}
 
