@@ -25,3 +25,8 @@ supabase/.temp/
 
 # Design reference exports
 Nhắc Nè – Thiết kế giao diện-project/
+
+# Capacitor generated native builds (auto-generated in CI)
+ios/
+android/
+*.ipa

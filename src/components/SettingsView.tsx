@@ -27,6 +27,9 @@ interface SettingsViewProps {
   pushTesting: boolean;
   onTogglePush: () => Promise<void>;
   onSendTestPush: () => Promise<void>;
+  alarmEnabled: boolean;
+  onToggleAlarm: (next: boolean) => void;
+  onTestAlarm: () => void;
   theme: ThemeMode;
   onChangeTheme: (mode: ThemeMode) => void;
   showLunar: boolean;
@@ -74,6 +77,9 @@ export function SettingsView({
   pushTesting,
   onTogglePush,
   onSendTestPush,
+  alarmEnabled,
+  onToggleAlarm,
+  onTestAlarm,
   theme,
   onChangeTheme,
   showLunar,
@@ -291,6 +297,45 @@ export function SettingsView({
           className="h-[44px] rounded-[14px] border border-[#E4E2EE] dark:border-[#34324A] bg-[#F9F8FC] dark:bg-[#171622] text-[14px] font-semibold text-[#4335C9] dark:text-[#C4BDFF] disabled:opacity-50"
         >
           {pushTesting ? 'Đang gửi thông báo thử...' : 'Gửi thông báo thử'}
+        </button>
+      </section>
+
+      {/* Thẻ Chuông báo thức Quân đội */}
+      <section className="flex flex-col gap-3 rounded-[20px] bg-white dark:bg-[#1E1D29] p-4">
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-[12px] bg-[#FFF1E6] dark:bg-[#3A2617] text-[20px]">
+            🎺
+          </span>
+          <span className="flex flex-1 flex-col gap-[2px]">
+            <span className="text-[15px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
+              Báo thức kèn quân đội
+            </span>
+            <span className="text-[12px] text-[#6B6880] dark:text-[#A3A0B8]">
+              Reo chuông liên tục tới khi tự bấm tắt
+            </span>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={alarmEnabled}
+            aria-label="Bật chuông báo thức quân đội"
+            onClick={() => onToggleAlarm(!alarmEnabled)}
+            className={`flex h-8 w-[52px] flex-none items-center rounded-full border-0 p-[3px] transition-colors ${
+              alarmEnabled
+                ? 'justify-end bg-[#E8772E]'
+                : 'justify-start bg-[#D6D4E2] dark:bg-[#3A384D]'
+            }`}
+          >
+            <span className="h-[26px] w-[26px] rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.2)]" />
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={onTestAlarm}
+          className="h-[44px] rounded-[14px] border border-[#F6DDC2] dark:border-[#4D341F] bg-[#FFF6EC] dark:bg-[#2C1F14] text-[14px] font-semibold text-[#B4500F] dark:text-[#FFB07A]"
+        >
+          Nghe thử chuông quân đội 🎺
         </button>
       </section>
 

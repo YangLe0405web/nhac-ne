@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlarmOverlay } from './components/AlarmOverlay';
 import { BottomNav } from './components/BottomNav';
 import { LocalMigrationModal } from './components/LocalMigrationModal';
 import { LoginScreen } from './components/LoginScreen';
@@ -12,6 +13,7 @@ import { TodayView } from './components/TodayView';
 import { UndoToast, type ToastState } from './components/UndoToast';
 import { WeeklySummaryModal } from './components/WeeklySummaryModal';
 import { WeekView } from './components/WeekView';
+import { useAlarmScheduler } from './hooks/useAlarmScheduler';
 import { useAuth } from './hooks/useAuth';
 import { usePreferences } from './hooks/usePreferences';
 import { usePushNotifications } from './hooks/usePushNotifications';
@@ -186,6 +188,14 @@ export function App() {
   } = useTasks(user?.id ?? null, notifyMessage);
 
   const shared = useSharedLists(user?.id ?? null, userDisplayName, notifyMessage);
+
+  const {
+    alarmEnabled,
+    setAlarmEnabled,
+    activeAlarm,
+    dismissAlarm,
+    triggerTestAlarm,
+  } = useAlarmScheduler(tasks);
 
   const {
     supported: pushSupported,
@@ -572,6 +582,9 @@ export function App() {
             pushTesting={pushTesting}
             onTogglePush={togglePush}
             onSendTestPush={sendTestPush}
+            alarmEnabled={alarmEnabled}
+            onToggleAlarm={setAlarmEnabled}
+            onTestAlarm={triggerTestAlarm}
             theme={theme}
             onChangeTheme={setTheme}
             showLunar={showLunar}
@@ -633,6 +646,28 @@ export function App() {
         migrating={migrating}
         onConfirm={() => void handleConfirmMigration()}
         onDismiss={() => void handleDismissMigration()}
+      />
+
+      <AlarmOverlay
+        alarm={activeAlarm}
+        onDismiss={dismissAlarm}
+        onSnooze={(task) => {
+          dismissAlarm();
+          const snoozeDate = new Date(Date.now() + 10 * 60 * 1000);
+          const hh = String(snoozeDate.getHours()).padStart(2, '0');
+          const mm = String(snoozeDate.getMinutes()).padStart(2, '0');
+          void updateTask(task.id, {
+            date: getTodayDateString(snoozeDate),
+            time: `${hh}:${mm}`,
+            remindOffsetMin: 0,
+          });
+          showToast({ message: `Đã hoãn báo thức "${task.title}" thêm 10 phút` }, 3500);
+        }}
+        onComplete={(task) => {
+          dismissAlarm();
+          if (!task.done) void toggleTaskDone(task);
+          showToast({ message: `Đã hoàn thành: ${task.title}` }, 3000);
+        }}
       />
     </div>
   );
