@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { startMilitaryAlarm, stopMilitaryAlarm } from '../lib/alarmAudio';
 import {
   computeTaskTriggerDate,
+  isNativeIosApp,
   requestNativeAlarmPermission,
   syncNativeMilitaryAlarms,
 } from '../lib/nativeAlarm';
@@ -43,10 +45,67 @@ export function useAlarmScheduler(tasks: Task[], permissionReady = true) {
     }
   }, []);
 
+  const tasksRef = useRef<Task[]>(tasks);
+  tasksRef.current = tasks;
+
   // Đồng bộ lịch chuông quân đội sang iOS Native Local Notifications (khi chạy file .ipa)
   useEffect(() => {
     void syncNativeMilitaryAlarms(tasks, alarmEnabled);
   }, [tasks, alarmEnabled, permissionReady]);
+
+  // Lắng nghe sự kiện bấm vào (hoặc nhận) thông báo native iOS -> bật ngay màn hình AlarmOverlay
+  useEffect(() => {
+    if (!isNativeIosApp()) return;
+
+    const openOverlayFromNotification = (notification: {
+      id?: number;
+      title?: string;
+      extra?: Record<string, unknown>;
+    }) => {
+      const taskId =
+        typeof notification.extra?.taskId === 'string'
+          ? notification.extra.taskId
+          : null;
+      const matched = taskId
+        ? tasksRef.current.find((t) => t.id === taskId) ?? null
+        : null;
+
+      const now = new Date();
+      const nowTime = `${String(now.getHours()).padStart(2, '0')}:${String(
+        now.getMinutes()
+      ).padStart(2, '0')}`;
+
+      startMilitaryAlarm();
+      setActiveAlarm({
+        id: matched?.id ?? String(notification.id ?? 'native-alarm'),
+        title:
+          matched?.title ??
+          (notification.title?.replace(/^🎺\s*(Báo thức:\s*)?/, '') ||
+            'Lời nhắc Nhắc Nè'),
+        timeLabel: matched?.time ?? nowTime,
+        task: matched,
+      });
+    };
+
+    const actionListenerPromise = LocalNotifications.addListener(
+      'localNotificationActionPerformed',
+      (event) => {
+        openOverlayFromNotification(event.notification);
+      }
+    );
+
+    const receivedListenerPromise = LocalNotifications.addListener(
+      'localNotificationReceived',
+      (notification) => {
+        openOverlayFromNotification(notification);
+      }
+    );
+
+    return () => {
+      void actionListenerPromise.then((h) => h.remove());
+      void receivedListenerPromise.then((h) => h.remove());
+    };
+  }, []);
 
   // Theo dõi khi đang mở app: tới đúng phút nhắc -> bật màn hình báo thức + kèn quân đội lặp liên tục
   useEffect(() => {
