@@ -2,11 +2,37 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { Task } from '../types/task';
 
+const ANDROID_ALARM_CHANNEL_ID = 'nhacne_military_alarm';
+
 export function isNativeIosApp(): boolean {
   return Capacitor.isNativePlatform();
 }
 
-/** Chuyển chuỗi UUID/id sang số nguyên dương 32-bit ổn định cho iOS LocalNotification id */
+function getPlatformSoundFile(): string {
+  // Android res/raw/ không cho phép dấu gạch ngang (-), dùng gạch dưới (_)
+  return Capacitor.getPlatform() === 'android'
+    ? 'military_alarm.wav'
+    : 'military-alarm.wav';
+}
+
+async function ensureAndroidAlarmChannel(): Promise<void> {
+  if (Capacitor.getPlatform() !== 'android') return;
+  try {
+    await LocalNotifications.createChannel({
+      id: ANDROID_ALARM_CHANNEL_ID,
+      name: 'Báo thức Nhắc Nè (Kèn quân đội)',
+      description: 'Nhắc nhở công việc kèm chuông báo thức quân đội',
+      importance: 5,
+      visibility: 1,
+      sound: 'military_alarm.wav',
+      vibration: true,
+    });
+  } catch {
+    // ignore
+  }
+}
+
+/** Chuyển chuỗi UUID/id sang số nguyên dương 32-bit ổn định cho LocalNotification id */
 function hashTaskId(id: string): number {
   let hash = 0;
   for (let i = 0; i < id.length; i += 1) {
@@ -40,6 +66,7 @@ export async function checkNativeAlarmPermission(): Promise<boolean> {
 export async function requestNativeAlarmPermission(): Promise<boolean> {
   if (!isNativeIosApp()) return false;
   try {
+    await ensureAndroidAlarmChannel();
     const res = await LocalNotifications.requestPermissions();
     return res.display === 'granted';
   } catch {
@@ -48,13 +75,15 @@ export async function requestNativeAlarmPermission(): Promise<boolean> {
 }
 
 /**
- * Gửi thông báo thử trên bản iOS .ipa sau 5 giây kèm chuông quân đội `military-alarm.wav`
+ * Gửi thông báo thử trên bản iOS .ipa / Android .apk sau 5 giây kèm chuông quân đội
  * để người dùng khoá màn hình kiểm tra trực tiếp.
  */
 export async function scheduleNativeTestNotification(): Promise<void> {
   if (!isNativeIosApp()) {
-    throw new Error('Không phải bản app iOS native.');
+    throw new Error('Không phải bản app native.');
   }
+
+  await ensureAndroidAlarmChannel();
 
   let granted = await checkNativeAlarmPermission();
   if (!granted) {
@@ -62,11 +91,13 @@ export async function scheduleNativeTestNotification(): Promise<void> {
   }
   if (!granted) {
     throw new Error(
-      'Chưa được cấp quyền thông báo. Vào Cài đặt iPhone → Nhắc Nè → bật Thông báo nhé.'
+      'Chưa được cấp quyền thông báo. Vào Cài đặt điện thoại → Ứng dụng → Nhắc Nè → bật Thông báo nhé.'
     );
   }
 
   const triggerAt = new Date(Date.now() + 5000);
+  const isAndroid = Capacitor.getPlatform() === 'android';
+
   await LocalNotifications.schedule({
     notifications: [
       {
@@ -74,15 +105,16 @@ export async function scheduleNativeTestNotification(): Promise<void> {
         title: '🎺 Nhắc Nè · Thử chuông quân đội',
         body: 'Thông báo khi khoá màn hình đang hoạt động bình thường!',
         schedule: { at: triggerAt, allowWhileIdle: true },
-        sound: 'military-alarm.wav',
+        sound: getPlatformSoundFile(),
+        channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
       },
     ],
   });
 }
 
 /**
- * Đồng bộ toàn bộ lịch nhắc sắp tới vào iOS Local Notifications (chỉ chạy trong bản .ipa).
- * Gắn trực tiếp âm thanh chuông quân đội `military-alarm.wav` (~22 giây).
+ * Đồng bộ toàn bộ lịch nhắc sắp tới vào iOS/Android Local Notifications.
+ * Gắn trực tiếp âm thanh chuông quân đội (~22 giây).
  */
 export async function syncNativeMilitaryAlarms(
   tasks: Task[],
@@ -91,6 +123,8 @@ export async function syncNativeMilitaryAlarms(
   if (!isNativeIosApp()) return;
 
   try {
+    await ensureAndroidAlarmChannel();
+
     const pending = await LocalNotifications.getPending();
     const toCancel = pending.notifications.filter((n) => n.id !== 999999);
     if (toCancel.length > 0) {
@@ -108,6 +142,9 @@ export async function syncNativeMilitaryAlarms(
     }
 
     const nowMs = Date.now();
+    const isAndroid = Capacitor.getPlatform() === 'android';
+    const soundFile = getPlatformSoundFile();
+
     const notifications = tasks
       .map((task) => {
         const triggerAt = computeTaskTriggerDate(task);
@@ -119,7 +156,8 @@ export async function syncNativeMilitaryAlarms(
             ? `Đến giờ ${task.time} rồi! Mở Nhắc Nè để tắt chuông.`
             : 'Đã đến giờ thực hiện công việc này!',
           schedule: { at: triggerAt, allowWhileIdle: true },
-          sound: 'military-alarm.wav',
+          sound: soundFile,
+          channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
           extra: {
             taskId: task.id,
             date: task.date,

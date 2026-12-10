@@ -1,0 +1,76 @@
+name: Build Android APK (Nhắc Nè)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Setup Java 21 (cho Gradle / Capacitor Android)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app (Vite + PWA)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_VAPID_PUBLIC_KEY: ${{ secrets.VITE_VAPID_PUBLIC_KEY }}
+        run: npm run build
+
+      - name: Generate & sync Capacitor Android project
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      - name: Embed military_alarm.wav, app icon, and Android 13+ notification permissions
+        run: |
+          # 1. Nhúng file chuông quân đội vào res/raw/military_alarm.wav
+          mkdir -p android/app/src/main/res/raw
+          cp public/sounds/military-alarm.wav android/app/src/main/res/raw/military_alarm.wav
+
+          # 2. Thay icon mặc định của Capacitor bằng icon Nhắc Nè
+          for dir in android/app/src/main/res/mipmap-*; do
+            if [ -d "$dir" ]; then
+              cp public/pwa-512x512.png "$dir/ic_launcher.png" || true
+              cp public/pwa-512x512.png "$dir/ic_launcher_round.png" || true
+              cp public/pwa-maskable-512x512.png "$dir/ic_launcher_foreground.png" || true
+            fi
+          done
+
+          # 3. Thêm quyền thông báo & rung cho Android 13/14/15
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q "POST_NOTIFICATIONS" "$MANIFEST"; then
+            sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.VIBRATE" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />|' "$MANIFEST"
+          fi
+
+      - name: Build installable NhacNe-Android.apk
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../NhacNe-Android.apk
+
+      - name: Upload NhacNe-Android.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NhacNe-Android-APK
+          path: NhacNe-Android.apk
+          retention-days: 14
