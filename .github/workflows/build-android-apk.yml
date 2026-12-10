@@ -46,12 +46,13 @@ jobs:
           mkdir -p android/app/src/main/res/raw
           cp public/sounds/military-alarm.wav android/app/src/main/res/raw/military_alarm.wav
 
-          # 2. Thay icon mặc định của Capacitor bằng icon Nhắc Nè
-          for dir in android/app/src/main/res/mipmap-*; do
+          # 2. Thay icon mặc định của Capacitor bằng icon Nhắc Nè (bỏ qua mipmap-anydpi-v26 vì thư mục này dùng .xml)
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            dir="android/app/src/main/res/mipmap-$density"
             if [ -d "$dir" ]; then
-              cp public/pwa-512x512.png "$dir/ic_launcher.png" || true
-              cp public/pwa-512x512.png "$dir/ic_launcher_round.png" || true
-              cp public/pwa-maskable-512x512.png "$dir/ic_launcher_foreground.png" || true
+              cp public/pwa-512x512.png "$dir/ic_launcher.png"
+              cp public/pwa-512x512.png "$dir/ic_launcher_round.png"
+              cp public/pwa-maskable-512x512.png "$dir/ic_launcher_foreground.png"
             fi
           done
 
