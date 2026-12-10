@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { Task } from '../types/task';
 
-const ANDROID_ALARM_CHANNEL_ID = 'nhacne_military_alarm';
+const ANDROID_ALARM_CHANNEL_ID = 'nhacne_military_alarm_v2';
 
 export function isNativeIosApp(): boolean {
   return Capacitor.isNativePlatform();
@@ -21,11 +21,13 @@ async function ensureAndroidAlarmChannel(): Promise<void> {
     await LocalNotifications.createChannel({
       id: ANDROID_ALARM_CHANNEL_ID,
       name: 'Báo thức Nhắc Nè (Kèn quân đội)',
-      description: 'Nhắc nhở công việc kèm chuông báo thức quân đội',
+      description: 'Nhắc nhở công việc kèm chuông báo thức quân đội khi khoá màn hình',
       importance: 5,
       visibility: 1,
       sound: 'military_alarm.wav',
       vibration: true,
+      lights: true,
+      lightColor: '#5B4FE0',
     });
   } catch {
     // ignore
@@ -98,18 +100,34 @@ export async function scheduleNativeTestNotification(): Promise<void> {
   const triggerAt = new Date(Date.now() + 5000);
   const isAndroid = Capacitor.getPlatform() === 'android';
 
-  await LocalNotifications.schedule({
-    notifications: [
-      {
-        id: 999999,
-        title: '🎺 Nhắc Nè · Thử chuông quân đội',
-        body: 'Thông báo khi khoá màn hình đang hoạt động bình thường!',
-        schedule: { at: triggerAt, allowWhileIdle: true },
-        sound: getPlatformSoundFile(),
-        channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
-      },
-    ],
-  });
+  try {
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: 999999,
+          title: '🎺 Nhắc Nè · Thử chuông quân đội',
+          body: 'Thông báo khi khoá màn hình đang hoạt động bình thường!',
+          schedule: { at: triggerAt, allowWhileIdle: true },
+          sound: getPlatformSoundFile(),
+          channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
+        },
+      ],
+    });
+  } catch {
+    // Fallback nếu máy Android chặn exact alarm
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: 999999,
+          title: '🎺 Nhắc Nè · Thử chuông quân đội',
+          body: 'Thông báo khi khoá màn hình đang hoạt động bình thường!',
+          schedule: { at: triggerAt, allowWhileIdle: false },
+          sound: getPlatformSoundFile(),
+          channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
+        },
+      ],
+    });
+  }
 }
 
 /**
@@ -168,7 +186,17 @@ export async function syncNativeMilitaryAlarms(
       .slice(0, 60);
 
     if (notifications.length > 0) {
-      await LocalNotifications.schedule({ notifications });
+      try {
+        await LocalNotifications.schedule({ notifications });
+      } catch {
+        // Fallback nếu máy Android chưa cấp quyền exact alarm
+        await LocalNotifications.schedule({
+          notifications: notifications.map((n) => ({
+            ...n,
+            schedule: { ...n.schedule, allowWhileIdle: false },
+          })),
+        });
+      }
     }
   } catch {
     // ignore on unsupported platforms
