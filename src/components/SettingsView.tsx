@@ -620,6 +620,31 @@ export function SettingsView({
           </button>
         )}
       </section>
+
+      {/* Thông tin bản quyền & tác giả */}
+      <footer className="mt-1 flex flex-col items-center gap-2 rounded-[20px] bg-white/80 dark:bg-[#1E1D29]/80 px-4 py-4 text-center">
+        <p className="m-0 text-[13px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
+          © {new Date().getFullYear()} Nhắc Nè · Bản quyền thuộc về{' '}
+          <span className="text-[#5B4FE0] dark:text-[#C4BDFF]">GiangHọcCode</span>
+        </p>
+        <a
+          href="https://www.facebook.com/share/1CpvC24nwq/?mibextid=wwXIfr"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-[38px] items-center gap-2 rounded-full bg-[#EFEDFD] dark:bg-[#2B2650] px-4 text-[13px] font-semibold text-[#4335C9] dark:text-[#C4BDFF] no-underline"
+        >
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            aria-hidden="true"
+          >
+            <path d="M22 12c0-5.52-4.48-10-10-10S2 6.48 2 12c0 4.99 3.66 9.12 8.44 9.88v-6.99H7.9V12h2.54V9.8c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.24.2 2.24.2v2.46h-1.26c-1.24 0-1.63.77-1.63 1.56V12h2.78l-.44 2.89h-2.34v6.99C18.34 21.12 22 16.99 22 12z" />
+          </svg>
+          <span>Facebook: GiangHọcCode</span>
+        </a>
+      </footer>
     </div>
   );
 }

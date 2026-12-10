@@ -174,6 +174,19 @@ export function LoginScreen({
         >
           Dùng thử không cần tài khoản (lưu trên máy)
         </button>
+
+        {/* Bản quyền */}
+        <p className="mt-4 mb-0 text-center text-[12px] text-[#8A8798]">
+          © {new Date().getFullYear()} Bản quyền thuộc về{' '}
+          <a
+            href="https://www.facebook.com/share/1CpvC24nwq/?mibextid=wwXIfr"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-[#5B4FE0] dark:text-[#C4BDFF] no-underline hover:underline"
+          >
+            GiangHọcCode
+          </a>
+        </p>
       </div>
     </div>
   );
