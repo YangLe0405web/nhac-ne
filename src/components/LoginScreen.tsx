@@ -1,21 +1,46 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, Mail } from 'lucide-react';
 
 interface LoginScreenProps {
   onGoogleLogin: () => Promise<void>;
   onEmailLogin: (email: string) => Promise<void>;
   onContinueAsGuest: () => void;
+  initialError?: string | null;
 }
 
 export function LoginScreen({
   onGoogleLogin,
   onEmailLogin,
   onContinueAsGuest,
+  initialError = null,
 }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(initialError);
+
+  useEffect(() => {
+    if (initialError) {
+      setError(initialError);
+      setSubmitting(false);
+    }
+  }, [initialError]);
+
+  // Mở lại nút nếu người dùng quay lại từ trang Google mà không hoàn tất
+  useEffect(() => {
+    const resetSubmitting = () => setSubmitting(false);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        setSubmitting(false);
+      }
+    };
+    window.addEventListener('pageshow', resetSubmitting);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pageshow', resetSubmitting);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   const handleGoogle = async () => {
     setError(null);

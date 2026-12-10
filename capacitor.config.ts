@@ -12,6 +12,8 @@ const config: CapacitorConfig = {
       'nhac-ne.vercel.app',
       'anblaunpnfgiawpiibqm.supabase.co',
       'accounts.google.com',
+      '*.google.com',
+      '*.googleusercontent.com',
     ],
   },
   ios: {

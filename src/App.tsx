@@ -74,6 +74,7 @@ export function App() {
 
   const {
     user,
+    authError,
     loading: authLoading,
     guestMode,
     isSupabaseConfigured,
@@ -487,6 +488,7 @@ export function App() {
         onGoogleLogin={signInWithGoogle}
         onEmailLogin={signInWithEmail}
         onContinueAsGuest={continueAsGuest}
+        initialError={authError}
       />
     );
   }
