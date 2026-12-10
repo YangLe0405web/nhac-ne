@@ -1,3 +1,4 @@
+import { isNativeIosApp } from './nativeAlarm';
 import { supabase } from './supabase';
 
 export const VAPID_PUBLIC_KEY =
@@ -21,12 +22,14 @@ export function isStandaloneMode(): boolean {
   );
 }
 
-/** Phát hiện iPhone/iPad mở bằng Safari nhưng chưa cài lên Màn hình chính */
+/** Phát hiện iPhone/iPad mở bằng Safari nhưng chưa cài lên Màn hình chính (không tính bản app .ipa) */
 export function needsIosHomeScreenInstall(): boolean {
+  if (isNativeIosApp()) return false;
   return isIosDevice() && !isStandaloneMode();
 }
 
 export function isPushSupported(): boolean {
+  if (isNativeIosApp()) return true;
   return (
     typeof window !== 'undefined' &&
     'serviceWorker' in navigator &&

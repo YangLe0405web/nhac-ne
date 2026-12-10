@@ -15,17 +15,32 @@
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    overflow-x: hidden;
+    width: 100%;
   }
 
   body {
     margin: 0;
     overscroll-behavior-y: none;
+    overflow-x: hidden;
+    width: 100%;
   }
 
   button,
   input,
-  textarea {
+  textarea,
+  select {
     font-family: inherit;
+  }
+
+  /* Chống iOS Safari / WKWebView tự phóng to / thu nhỏ màn hình khi bấm nhập liệu */
+  input[type='text'],
+  input[type='email'],
+  input[type='date'],
+  input[type='time'],
+  textarea,
+  select {
+    font-size: 16px;
   }
 
   button {

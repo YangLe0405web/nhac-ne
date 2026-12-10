@@ -26,7 +26,7 @@ function readAlarmEnabled(): boolean {
   return true; // Mặc định BẬT chuông báo thức quân đội
 }
 
-export function useAlarmScheduler(tasks: Task[]) {
+export function useAlarmScheduler(tasks: Task[], permissionReady = true) {
   const [alarmEnabled, setAlarmEnabledState] = useState<boolean>(readAlarmEnabled);
   const [activeAlarm, setActiveAlarm] = useState<ActiveAlarm | null>(null);
   const firedKeysRef = useRef<Set<string>>(new Set());
@@ -46,7 +46,7 @@ export function useAlarmScheduler(tasks: Task[]) {
   // Đồng bộ lịch chuông quân đội sang iOS Native Local Notifications (khi chạy file .ipa)
   useEffect(() => {
     void syncNativeMilitaryAlarms(tasks, alarmEnabled);
-  }, [tasks, alarmEnabled]);
+  }, [tasks, alarmEnabled, permissionReady]);
 
   // Theo dõi khi đang mở app: tới đúng phút nhắc -> bật màn hình báo thức + kèn quân đội lặp liên tục
   useEffect(() => {

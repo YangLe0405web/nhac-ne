@@ -10,6 +10,7 @@ import {
   Smartphone,
   Trash2,
 } from 'lucide-react';
+import { isNativeIosApp } from '../lib/nativeAlarm';
 import type { Category, ThemeMode } from '../types/task';
 
 interface SettingsViewProps {
@@ -122,13 +123,19 @@ export function SettingsView({
     }
   };
 
-  const notiStatusText = iosNeedsInstall
-    ? 'Cài lên Màn hình chính để bật trên iPhone'
-    : !pushSupported
-      ? 'Trình duyệt này chưa hỗ trợ Web Push'
-      : pushSubscribed
-        ? 'Đã bật trên thiết bị này'
-        : 'Đang tắt – bạn sẽ không nhận lời nhắc';
+  const isNative = isNativeIosApp();
+
+  const notiStatusText = isNative
+    ? pushSubscribed
+      ? 'Đã bật thông báo iOS + chuông quân đội'
+      : 'Chưa cấp quyền – gạt bật để nhận nhắc khi khoá màn hình'
+    : iosNeedsInstall
+      ? 'Cài lên Màn hình chính để bật trên iPhone'
+      : !pushSupported
+        ? 'Trình duyệt này chưa hỗ trợ Web Push'
+        : pushSubscribed
+          ? 'Đã bật trên thiết bị này'
+          : 'Đang tắt – bạn sẽ không nhận lời nhắc';
 
   const notiStatusColor = pushSubscribed
     ? 'text-[#1E7A4F] dark:text-[#4ADE80]'
@@ -292,11 +299,15 @@ export function SettingsView({
 
         <button
           type="button"
-          disabled={pushTesting || !pushSubscribed}
+          disabled={pushTesting || (!isNative && !pushSubscribed)}
           onClick={() => void onSendTestPush()}
           className="h-[44px] rounded-[14px] border border-[#E4E2EE] dark:border-[#34324A] bg-[#F9F8FC] dark:bg-[#171622] text-[14px] font-semibold text-[#4335C9] dark:text-[#C4BDFF] disabled:opacity-50"
         >
-          {pushTesting ? 'Đang gửi thông báo thử...' : 'Gửi thông báo thử'}
+          {pushTesting
+            ? 'Đang gửi thông báo thử...'
+            : isNative
+              ? 'Thử thông báo khoá màn hình (sau 5s)'
+              : 'Gửi thông báo thử'}
         </button>
       </section>
 
@@ -339,43 +350,45 @@ export function SettingsView({
         </button>
       </section>
 
-      {/* Hướng dẫn iPhone 3 bước có minh hoạ icon (làm nổi bật nếu đang mở trên iPhone chưa cài app) */}
-      <section
-        className={`flex flex-col gap-2.5 rounded-[20px] border p-4 ${
-          iosNeedsInstall
-            ? 'border-[#E8772E] bg-[#FFF1E6] dark:bg-[#3A2617] dark:border-[#FFB07A]/50'
-            : 'border-[#F6DDC2] dark:border-[#4D341F] bg-[#FFF6EC] dark:bg-[#2C1F14]'
-        }`}
-      >
-        <span className="text-[14px] font-bold text-[#7A3A0A] dark:text-[#FFB07A]">
-          {iosNeedsInstall
-            ? 'Bạn đang mở bằng Safari trên iPhone — làm 3 bước để bật thông báo:'
-            : 'Dùng iPhone? Làm 3 bước để nhận thông báo'}
-        </span>
-        <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
-          <li className="flex items-center gap-2.5 text-[13px] text-[#4A3520] dark:text-[#E8D0BD]">
-            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white dark:bg-[#3A2617] font-bold text-[#B4500F] dark:text-[#FFB07A]">
-              1
-            </span>
-            <span className="flex-1">Mở bằng Safari, bấm nút Chia sẻ</span>
-            <Share className="h-4 w-4 flex-none text-[#B4500F] dark:text-[#FFB07A]" />
-          </li>
-          <li className="flex items-center gap-2.5 text-[13px] text-[#4A3520] dark:text-[#E8D0BD]">
-            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white dark:bg-[#3A2617] font-bold text-[#B4500F] dark:text-[#FFB07A]">
-              2
-            </span>
-            <span className="flex-1">Chọn &ldquo;Thêm vào Màn hình chính&rdquo;</span>
-            <PlusSquare className="h-4 w-4 flex-none text-[#B4500F] dark:text-[#FFB07A]" />
-          </li>
-          <li className="flex items-center gap-2.5 text-[13px] text-[#4A3520] dark:text-[#E8D0BD]">
-            <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white dark:bg-[#3A2617] font-bold text-[#B4500F] dark:text-[#FFB07A]">
-              3
-            </span>
-            <span className="flex-1">Mở app từ màn hình chính, bật thông báo</span>
-            <Smartphone className="h-4 w-4 flex-none text-[#B4500F] dark:text-[#FFB07A]" />
-          </li>
-        </ol>
-      </section>
+      {/* Hướng dẫn iPhone 3 bước — CHỈ hiện trên trình duyệt Web, ẩn khi đã cài app .ipa */}
+      {!isNative && (
+        <section
+          className={`flex flex-col gap-2.5 rounded-[20px] border p-4 ${
+            iosNeedsInstall
+              ? 'border-[#E8772E] bg-[#FFF1E6] dark:bg-[#3A2617] dark:border-[#FFB07A]/50'
+              : 'border-[#F6DDC2] dark:border-[#4D341F] bg-[#FFF6EC] dark:bg-[#2C1F14]'
+          }`}
+        >
+          <span className="text-[14px] font-bold text-[#7A3A0A] dark:text-[#FFB07A]">
+            {iosNeedsInstall
+              ? 'Bạn đang mở bằng Safari trên iPhone — làm 3 bước để bật thông báo:'
+              : 'Dùng iPhone? Làm 3 bước để nhận thông báo'}
+          </span>
+          <ol className="m-0 flex list-none flex-col gap-2.5 p-0">
+            <li className="flex items-center gap-2.5 text-[13px] text-[#4A3520] dark:text-[#E8D0BD]">
+              <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white dark:bg-[#3A2617] font-bold text-[#B4500F] dark:text-[#FFB07A]">
+                1
+              </span>
+              <span className="flex-1">Mở bằng Safari, bấm nút Chia sẻ</span>
+              <Share className="h-4 w-4 flex-none text-[#B4500F] dark:text-[#FFB07A]" />
+            </li>
+            <li className="flex items-center gap-2.5 text-[13px] text-[#4A3520] dark:text-[#E8D0BD]">
+              <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white dark:bg-[#3A2617] font-bold text-[#B4500F] dark:text-[#FFB07A]">
+                2
+              </span>
+              <span className="flex-1">Chọn &ldquo;Thêm vào Màn hình chính&rdquo;</span>
+              <PlusSquare className="h-4 w-4 flex-none text-[#B4500F] dark:text-[#FFB07A]" />
+            </li>
+            <li className="flex items-center gap-2.5 text-[13px] text-[#4A3520] dark:text-[#E8D0BD]">
+              <span className="flex h-6 w-6 flex-none items-center justify-center rounded-full bg-white dark:bg-[#3A2617] font-bold text-[#B4500F] dark:text-[#FFB07A]">
+                3
+              </span>
+              <span className="flex-1">Mở app từ màn hình chính, bật thông báo</span>
+              <Smartphone className="h-4 w-4 flex-none text-[#B4500F] dark:text-[#FFB07A]" />
+            </li>
+          </ol>
+        </section>
+      )}
 
       {/* Giao diện Sáng / Tối / Theo máy */}
       <section className="flex flex-col gap-2.5 rounded-[20px] bg-white dark:bg-[#1E1D29] p-4">

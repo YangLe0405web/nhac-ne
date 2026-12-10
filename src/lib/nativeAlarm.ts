@@ -27,6 +27,16 @@ export function computeTaskTriggerDate(task: Task): Date | null {
   return target;
 }
 
+export async function checkNativeAlarmPermission(): Promise<boolean> {
+  if (!isNativeIosApp()) return false;
+  try {
+    const res = await LocalNotifications.checkPermissions();
+    return res.display === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 export async function requestNativeAlarmPermission(): Promise<boolean> {
   if (!isNativeIosApp()) return false;
   try {
@@ -38,8 +48,41 @@ export async function requestNativeAlarmPermission(): Promise<boolean> {
 }
 
 /**
+ * Gửi thông báo thử trên bản iOS .ipa sau 5 giây kèm chuông quân đội `military-alarm.wav`
+ * để người dùng khoá màn hình kiểm tra trực tiếp.
+ */
+export async function scheduleNativeTestNotification(): Promise<void> {
+  if (!isNativeIosApp()) {
+    throw new Error('Không phải bản app iOS native.');
+  }
+
+  let granted = await checkNativeAlarmPermission();
+  if (!granted) {
+    granted = await requestNativeAlarmPermission();
+  }
+  if (!granted) {
+    throw new Error(
+      'Chưa được cấp quyền thông báo. Vào Cài đặt iPhone → Nhắc Nè → bật Thông báo nhé.'
+    );
+  }
+
+  const triggerAt = new Date(Date.now() + 5000);
+  await LocalNotifications.schedule({
+    notifications: [
+      {
+        id: 999999,
+        title: '🎺 Nhắc Nè · Thử chuông quân đội',
+        body: 'Thông báo khi khoá màn hình đang hoạt động bình thường!',
+        schedule: { at: triggerAt, allowWhileIdle: true },
+        sound: 'military-alarm.wav',
+      },
+    ],
+  });
+}
+
+/**
  * Đồng bộ toàn bộ lịch nhắc sắp tới vào iOS Local Notifications (chỉ chạy trong bản .ipa).
- * Gắn trực tiếp âm thanh chuông quân đội `military-alarm.wav` (~26 giây).
+ * Gắn trực tiếp âm thanh chuông quân đội `military-alarm.wav` (~22 giây).
  */
 export async function syncNativeMilitaryAlarms(
   tasks: Task[],
@@ -49,20 +92,26 @@ export async function syncNativeMilitaryAlarms(
 
   try {
     const pending = await LocalNotifications.getPending();
-    if (pending.notifications.length > 0) {
-      await LocalNotifications.cancel({ notifications: pending.notifications });
+    const toCancel = pending.notifications.filter((n) => n.id !== 999999);
+    if (toCancel.length > 0) {
+      await LocalNotifications.cancel({ notifications: toCancel });
     }
 
     if (!enabled) return;
 
     const perm = await LocalNotifications.checkPermissions();
-    if (perm.display !== 'granted') return;
+    if (perm.display === 'prompt') {
+      const req = await LocalNotifications.requestPermissions();
+      if (req.display !== 'granted') return;
+    } else if (perm.display !== 'granted') {
+      return;
+    }
 
     const nowMs = Date.now();
     const notifications = tasks
       .map((task) => {
         const triggerAt = computeTaskTriggerDate(task);
-        if (!triggerAt || triggerAt.getTime() <= nowMs + 2000) return null;
+        if (!triggerAt || triggerAt.getTime() <= nowMs + 1000) return null;
         return {
           id: hashTaskId(task.id),
           title: `🎺 Báo thức: ${task.title}`,
@@ -78,7 +127,7 @@ export async function syncNativeMilitaryAlarms(
         };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)
-      .slice(0, 60); // iOS giới hạn tối đa 64 local notifications chờ cùng lúc
+      .slice(0, 60);
 
     if (notifications.length > 0) {
       await LocalNotifications.schedule({ notifications });

@@ -191,13 +191,24 @@ export function App() {
   const shared = useSharedLists(user?.id ?? null, userDisplayName, notifyMessage);
 
   const {
+    supported: pushSupported,
+    iosNeedsInstall,
+    subscribed: pushSubscribed,
+    busy: pushBusy,
+    testing: pushTesting,
+    enablePush,
+    togglePush,
+    sendTestPush,
+  } = usePushNotifications(user?.id ?? null, notifyMessage);
+
+  const {
     alarmEnabled,
     setAlarmEnabled,
     activeAlarm,
     dismissAlarm,
     triggerTestAlarm,
     triggerAlarmForTask,
-  } = useAlarmScheduler(tasks);
+  } = useAlarmScheduler(tasks, pushSubscribed);
 
   // Mở khoá audio ngay ở lần chạm đầu tiên để iOS/Chrome cho phép reo chuông khi tới giờ
   useEffect(() => {
@@ -213,17 +224,6 @@ export function App() {
       window.removeEventListener('keydown', onFirstTouch);
     };
   }, []);
-
-  const {
-    supported: pushSupported,
-    iosNeedsInstall,
-    subscribed: pushSubscribed,
-    busy: pushBusy,
-    testing: pushTesting,
-    enablePush,
-    togglePush,
-    sendTestPush,
-  } = usePushNotifications(user?.id ?? null, notifyMessage);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [selectedWeekDate, setSelectedWeekDate] = useState<string>(() =>
