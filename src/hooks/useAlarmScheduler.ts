@@ -220,7 +220,8 @@ export function useAlarmScheduler(
         return;
       }
 
-      // 3. Nếu thông báo đã quá 2 phút (thông báo cũ đã qua rồi) -> KHÔNG reo lại!
+      // 3. Nếu thông báo đã quá 2 phút (hoặc thông báo cũ không còn khớp việc) -> KHÔNG reo lại!
+      const isTestNoti = Boolean(notification.extra?.isTest);
       const triggerAtMs =
         typeof notification.extra?.triggerAtMs === 'number'
           ? (notification.extra.triggerAtMs as number)
@@ -228,7 +229,10 @@ export function useAlarmScheduler(
           ? computeTaskTriggerDate(matched)?.getTime() ?? null
           : null;
 
-      if (triggerAtMs !== null && Date.now() - triggerAtMs > STALE_ALARM_MS) {
+      if (
+        (!isTestNoti && triggerAtMs === null && !matched) ||
+        (triggerAtMs !== null && Date.now() - triggerAtMs > STALE_ALARM_MS)
+      ) {
         markFired(alarmKey);
         void LocalNotifications.removeAllDeliveredNotifications().catch(() => {});
         return;

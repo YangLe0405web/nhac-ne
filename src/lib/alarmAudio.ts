@@ -147,24 +147,22 @@ function playMilitaryFile(): void {
   }
 }
 
-/** Gọi ở lần chạm đầu tiên của người dùng để iOS/Chrome cho phép phát chuông tự động khi tới giờ */
+/**
+ * Mở khoá Web Audio hoàn toàn im lặng ở lần chạm đầu tiên (chỉ phát 1 mẫu im lặng tuyệt đối 0.0)
+ * Tuyệt đối KHÔNG gọi play() trên file nhạc chuông để tránh iOS tự phát tiếng khi mới mở app.
+ */
 export function unlockAlarmAudio(): void {
   if (audioUnlocked) return;
   try {
-    const el = ensureMilitaryAudioElement();
-    el.muted = true;
-    const p = el.play();
-    if (p) {
-      p.then(() => {
-        el.pause();
-        el.currentTime = 0;
-        el.muted = false;
-        audioUnlocked = true;
-      }).catch(() => {
-        el.muted = false;
-      });
+    const ctx = getAudioContext();
+    if (ctx) {
+      const buffer = ctx.createBuffer(1, 1, 22050);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
+      source.start(0);
+      audioUnlocked = true;
     }
-    getAudioContext();
   } catch {
     // ignore
   }

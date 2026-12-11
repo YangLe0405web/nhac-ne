@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import type { ThemeMode } from '../types/task';
 
 export type AccentThemeId =
@@ -73,6 +74,7 @@ export function useTheme() {
 
     const root = document.documentElement;
     root.dataset.accent = accentTheme;
+    root.classList.toggle('native-ios', Capacitor.getPlatform() === 'ios');
 
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
@@ -80,10 +82,14 @@ export function useTheme() {
       const isDark =
         theme === 'dark' || (theme === 'system' && mediaQuery.matches);
       root.classList.toggle('dark', isDark);
+      const bgColor = isDark ? '#121119' : '#F6F5FB';
+      root.style.backgroundColor = bgColor;
+      root.style.colorScheme = isDark ? 'dark' : 'light';
+      document.body.style.backgroundColor = bgColor;
 
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
-        metaTheme.setAttribute('content', isDark ? '#121119' : '#F6F5FB');
+        metaTheme.setAttribute('content', bgColor);
       }
     };
 
