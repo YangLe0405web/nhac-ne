@@ -58,7 +58,7 @@ function hasSeenOnboarding(): boolean {
 }
 
 export function App() {
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, accentTheme, setAccentTheme } = useTheme();
   const [showOnboarding, setShowOnboarding] = useState<boolean>(
     () => !hasSeenOnboarding()
   );
@@ -653,6 +653,8 @@ export function App() {
             onTestAlarm={triggerTestAlarm}
             theme={theme}
             onChangeTheme={setTheme}
+            accentTheme={accentTheme}
+            onChangeAccentTheme={setAccentTheme}
             showLunar={showLunar}
             onToggleLunar={setShowLunar}
             weeklyPlanReminder={weeklyPlanReminder}

@@ -64,3 +64,75 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* ===== BỘ 6 THEME MÀU SẮC TOÀN ỨNG DỤNG ===== */
+:root[data-accent='ocean'] {
+  --nhacne-accent: #2563EB;
+  --nhacne-accent-hover: #1D4ED8;
+  --nhacne-accent-dark: #3B82F6;
+  --nhacne-accent-soft: #EBF2FF;
+  --nhacne-accent-soft-dark: #1E2E52;
+  --nhacne-accent-text-dark: #93C5FD;
+}
+
+:root[data-accent='emerald'] {
+  --nhacne-accent: #0F9D6E;
+  --nhacne-accent-hover: #0B7F58;
+  --nhacne-accent-dark: #10B981;
+  --nhacne-accent-soft: #E6F8F1;
+  --nhacne-accent-soft-dark: #163B2F;
+  --nhacne-accent-text-dark: #6EE7B7;
+}
+
+:root[data-accent='rose'] {
+  --nhacne-accent: #E11D6D;
+  --nhacne-accent-hover: #BE1259;
+  --nhacne-accent-dark: #F43F8E;
+  --nhacne-accent-soft: #FDEAF2;
+  --nhacne-accent-soft-dark: #471B31;
+  --nhacne-accent-text-dark: #FDA4AF;
+}
+
+:root[data-accent='amber'] {
+  --nhacne-accent: #EA580C;
+  --nhacne-accent-hover: #C2410C;
+  --nhacne-accent-dark: #F97316;
+  --nhacne-accent-soft: #FFF1E6;
+  --nhacne-accent-soft-dark: #452312;
+  --nhacne-accent-text-dark: #FDBA74;
+}
+
+:root[data-accent='ink'] {
+  --nhacne-accent: #27272A;
+  --nhacne-accent-hover: #18181B;
+  --nhacne-accent-dark: #71717A;
+  --nhacne-accent-soft: #EFEFF2;
+  --nhacne-accent-soft-dark: #2B2B33;
+  --nhacne-accent-text-dark: #E4E4E7;
+}
+
+/* Tự động đổi màu toàn bộ thành phần nhấn khi chọn Theme khác Lavender */
+:root[data-accent]:not([data-accent='lavender']) [class*='bg-[#5B4FE0]'] {
+  background-color: var(--nhacne-accent) !important;
+}
+:root[data-accent]:not([data-accent='lavender']) [class*='text-[#5B4FE0]'],
+:root[data-accent]:not([data-accent='lavender']) [class*='text-[#4335C9]'] {
+  color: var(--nhacne-accent) !important;
+}
+:root[data-accent]:not([data-accent='lavender']) [class*='border-[#5B4FE0]'] {
+  border-color: var(--nhacne-accent) !important;
+}
+:root[data-accent]:not([data-accent='lavender']) [class*='bg-[#EFEDFD]'] {
+  background-color: var(--nhacne-accent-soft) !important;
+}
+
+:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:bg-[#6A5CF5]'] {
+  background-color: var(--nhacne-accent-dark) !important;
+}
+:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:text-[#C4BDFF]'],
+:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:text-[#9D92FF]'] {
+  color: var(--nhacne-accent-text-dark) !important;
+}
+:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:bg-[#2B2650]'] {
+  background-color: var(--nhacne-accent-soft-dark) !important;
+}

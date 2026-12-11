@@ -1,16 +1,35 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import type { User } from '@supabase/supabase-js';
 import {
   Bell,
+  Check,
   ChevronDown,
   ChevronRight,
+  Music,
+  Play,
   Plus,
   PlusSquare,
   Share,
   Smartphone,
+  Square,
   Trash2,
+  Upload,
 } from 'lucide-react';
+import {
+  ACCENT_THEMES,
+  type AccentThemeId,
+} from '../hooks/useTheme';
+import { previewRingtone, stopMilitaryAlarm } from '../lib/alarmAudio';
 import { isNativeIosApp } from '../lib/nativeAlarm';
+import {
+  deleteCustomRingtone,
+  getCustomRingtoneName,
+  getSelectedRingtoneId,
+  RINGTONE_PRESETS,
+  saveCustomRingtone,
+  setSelectedRingtoneId,
+  type RingtoneId,
+} from '../lib/ringtoneStorage';
 import type { Category, ThemeMode } from '../types/task';
 
 interface SettingsViewProps {
@@ -33,6 +52,8 @@ interface SettingsViewProps {
   onTestAlarm: () => void;
   theme: ThemeMode;
   onChangeTheme: (mode: ThemeMode) => void;
+  accentTheme: AccentThemeId;
+  onChangeAccentTheme: (accent: AccentThemeId) => void;
   showLunar: boolean;
   onToggleLunar: (next: boolean) => void;
   weeklyPlanReminder: boolean;
@@ -83,6 +104,8 @@ export function SettingsView({
   onTestAlarm,
   theme,
   onChangeTheme,
+  accentTheme,
+  onChangeAccentTheme,
   showLunar,
   onToggleLunar,
   weeklyPlanReminder,
@@ -103,6 +126,73 @@ export function SettingsView({
   const [newName, setNewName] = useState('');
   const [newColor, setNewColor] = useState(PRESET_COLORS[4]);
   const [confirmClear, setConfirmClear] = useState(false);
+
+  // State nhạc chuông mẫu & upload từ máy
+  const [selectedRingtone, setSelectedRingtone] = useState<RingtoneId>(
+    getSelectedRingtoneId
+  );
+  const [customRingtoneName, setCustomRingtoneName] = useState<string | null>(
+    getCustomRingtoneName
+  );
+  const [previewingId, setPreviewingId] = useState<RingtoneId | null>(null);
+  const [uploadingRingtone, setUploadingRingtone] = useState(false);
+  const ringtoneInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleSelectRingtone = (id: RingtoneId) => {
+    setSelectedRingtone(id);
+    setSelectedRingtoneId(id);
+    previewRingtone(id, 3500);
+    setPreviewingId(id);
+    window.setTimeout(() => {
+      setPreviewingId((cur) => (cur === id ? null : cur));
+    }, 3500);
+  };
+
+  const handleTogglePreview = (id: RingtoneId) => {
+    if (previewingId === id) {
+      stopMilitaryAlarm();
+      setPreviewingId(null);
+      return;
+    }
+    previewRingtone(id, 4000);
+    setPreviewingId(id);
+    window.setTimeout(() => {
+      setPreviewingId((cur) => (cur === id ? null : cur));
+    }, 4000);
+  };
+
+  const handleUploadRingtone = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setUploadingRingtone(true);
+    try {
+      const savedName = await saveCustomRingtone(file);
+      setCustomRingtoneName(savedName);
+      setSelectedRingtone('custom');
+      onShowInfo(`Đã chọn nhạc chuông "${savedName}" 🎵`);
+      previewRingtone('custom', 4000);
+      setPreviewingId('custom');
+      window.setTimeout(() => {
+        setPreviewingId((cur) => (cur === 'custom' ? null : cur));
+      }, 4000);
+    } catch (err) {
+      onShowInfo(
+        err instanceof Error ? err.message : 'Không tải được file nhạc chuông.'
+      );
+    } finally {
+      setUploadingRingtone(false);
+    }
+  };
+
+  const handleRemoveCustomRingtone = async () => {
+    stopMilitaryAlarm();
+    setPreviewingId(null);
+    await deleteCustomRingtone();
+    setCustomRingtoneName(null);
+    setSelectedRingtone('military');
+    onShowInfo('Đã xoá nhạc chuông tự tải, chuyển về Kèn quân đội.');
+  };
 
   const displayName = user ? profileName : 'Chế độ cục bộ';
   const emailText = user?.email
@@ -311,7 +401,7 @@ export function SettingsView({
         </button>
       </section>
 
-      {/* Thẻ Chuông báo thức Quân đội */}
+      {/* Thẻ Chuông báo thức + Chọn nhạc chuông mẫu / Tải từ máy */}
       <section className="flex flex-col gap-3 rounded-[20px] bg-white dark:bg-[#1E1D29] p-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 flex-none items-center justify-center rounded-[12px] bg-[#FFF1E6] dark:bg-[#3A2617] text-[20px]">
@@ -319,7 +409,7 @@ export function SettingsView({
           </span>
           <span className="flex flex-1 flex-col gap-[2px]">
             <span className="text-[15px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
-              Báo thức kèn quân đội
+              Báo thức &amp; Nhạc chuông
             </span>
             <span className="text-[12px] text-[#6B6880] dark:text-[#A3A0B8]">
               Reo chuông liên tục tới khi tự bấm tắt
@@ -329,7 +419,7 @@ export function SettingsView({
             type="button"
             role="switch"
             aria-checked={alarmEnabled}
-            aria-label="Bật chuông báo thức quân đội"
+            aria-label="Bật chuông báo thức"
             onClick={() => onToggleAlarm(!alarmEnabled)}
             className={`flex h-8 w-[52px] flex-none items-center rounded-full border-0 p-[3px] transition-colors ${
               alarmEnabled
@@ -341,13 +431,137 @@ export function SettingsView({
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onTestAlarm}
-          className="h-[44px] rounded-[14px] border border-[#F6DDC2] dark:border-[#4D341F] bg-[#FFF6EC] dark:bg-[#2C1F14] text-[14px] font-semibold text-[#B4500F] dark:text-[#FFB07A]"
-        >
-          Nghe thử chuông quân đội 🎺
-        </button>
+        {/* Danh sách nhạc chuông mẫu */}
+        <div className="flex flex-col gap-1.5">
+          {RINGTONE_PRESETS.map((preset) => {
+            const active = selectedRingtone === preset.id;
+            const playing = previewingId === preset.id;
+            return (
+              <div
+                key={preset.id}
+                className={`flex items-center gap-2.5 rounded-[14px] border px-3 py-2.5 transition-colors ${
+                  active
+                    ? 'border-[#5B4FE0] bg-[#EFEDFD] dark:border-[#6A5CF5] dark:bg-[#2B2650]'
+                    : 'border-[#ECEAF3] dark:border-[#2A2838] bg-[#F9F8FC] dark:bg-[#171622]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectRingtone(preset.id)}
+                  className="flex flex-1 items-center gap-2.5 border-0 bg-transparent p-0 text-left"
+                >
+                  <span className="text-[18px] leading-none">{preset.emoji}</span>
+                  <span className="flex flex-1 flex-col">
+                    <span className="text-[13.5px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
+                      {preset.name}
+                    </span>
+                    <span className="text-[11.5px] text-[#6B6880] dark:text-[#A3A0B8]">
+                      {preset.subtitle}
+                    </span>
+                  </span>
+                  {active && (
+                    <Check className="h-4 w-4 flex-none text-[#5B4FE0] dark:text-[#C4BDFF]" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Nghe thử ${preset.name}`}
+                  onClick={() => handleTogglePreview(preset.id)}
+                  className="flex h-8 w-8 flex-none items-center justify-center rounded-full border-0 bg-white dark:bg-[#262436] text-[#5B4FE0] dark:text-[#C4BDFF] shadow-xs"
+                >
+                  {playing ? (
+                    <Square className="h-3.5 w-3.5 fill-current" />
+                  ) : (
+                    <Play className="h-3.5 w-3.5 fill-current" />
+                  )}
+                </button>
+              </div>
+            );
+          })}
+
+          {/* Nhạc chuông tự tải từ máy */}
+          {customRingtoneName && (
+            <div
+              className={`flex items-center gap-2.5 rounded-[14px] border px-3 py-2.5 transition-colors ${
+                selectedRingtone === 'custom'
+                  ? 'border-[#5B4FE0] bg-[#EFEDFD] dark:border-[#6A5CF5] dark:bg-[#2B2650]'
+                  : 'border-[#ECEAF3] dark:border-[#2A2838] bg-[#F9F8FC] dark:bg-[#171622]'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectRingtone('custom')}
+                className="flex min-w-0 flex-1 items-center gap-2.5 border-0 bg-transparent p-0 text-left"
+              >
+                <Music className="h-4 w-4 flex-none text-[#5B4FE0] dark:text-[#C4BDFF]" />
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-[13.5px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
+                    {customRingtoneName}
+                  </span>
+                  <span className="text-[11.5px] text-[#6B6880] dark:text-[#A3A0B8]">
+                    Nhạc chuông tải lên từ máy
+                  </span>
+                </span>
+                {selectedRingtone === 'custom' && (
+                  <Check className="h-4 w-4 flex-none text-[#5B4FE0] dark:text-[#C4BDFF]" />
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label="Nghe thử nhạc tự tải"
+                onClick={() => handleTogglePreview('custom')}
+                className="flex h-8 w-8 flex-none items-center justify-center rounded-full border-0 bg-white dark:bg-[#262436] text-[#5B4FE0] dark:text-[#C4BDFF]"
+              >
+                {previewingId === 'custom' ? (
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                ) : (
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                )}
+              </button>
+              <button
+                type="button"
+                aria-label="Xoá nhạc chuông tự tải"
+                onClick={() => void handleRemoveCustomRingtone()}
+                className="flex h-8 w-8 flex-none items-center justify-center rounded-full border-0 bg-transparent text-[#8A8798] hover:text-[#D9383A]"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Nút tải nhạc chuông từ máy + Nút mở thử màn hình báo thức */}
+        <input
+          ref={ringtoneInputRef}
+          type="file"
+          accept="audio/*,.mp3,.wav,.m4a,.ogg"
+          onChange={(e) => void handleUploadRingtone(e)}
+          className="hidden"
+        />
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            disabled={uploadingRingtone}
+            onClick={() => ringtoneInputRef.current?.click()}
+            className="flex h-[44px] items-center justify-center gap-1.5 rounded-[14px] border border-[#E4E2EE] dark:border-[#34324A] bg-[#F9F8FC] dark:bg-[#171622] px-2 text-[13px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8] disabled:opacity-50"
+          >
+            <Upload className="h-4 w-4 text-[#5B4FE0] dark:text-[#C4BDFF]" />
+            <span>{uploadingRingtone ? 'Đang lưu...' : 'Tải nhạc từ máy'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onTestAlarm}
+            className="h-[44px] rounded-[14px] border border-[#F6DDC2] dark:border-[#4D341F] bg-[#FFF6EC] dark:bg-[#2C1F14] px-2 text-[13px] font-semibold text-[#B4500F] dark:text-[#FFB07A]"
+          >
+            Thử màn báo thức 🔔
+          </button>
+        </div>
+
+        <p className="m-0 text-[11.5px] leading-relaxed text-[#8A8798]">
+          Hỗ trợ .mp3, .wav, .m4a (tối đa 10 MB, lưu an toàn trên máy). Khi mở
+          app / bấm vào thông báo sẽ phát đúng nhạc bạn chọn.
+        </p>
       </section>
 
       {/* Hướng dẫn iPhone 3 bước — CHỈ hiện trên trình duyệt Web, ẩn khi đã cài app .ipa */}
@@ -390,10 +604,10 @@ export function SettingsView({
         </section>
       )}
 
-      {/* Giao diện Sáng / Tối / Theo máy */}
-      <section className="flex flex-col gap-2.5 rounded-[20px] bg-white dark:bg-[#1E1D29] p-4">
+      {/* Giao diện Sáng / Tối / Theo máy + Bộ 6 Theme màu sắc */}
+      <section className="flex flex-col gap-3 rounded-[20px] bg-white dark:bg-[#1E1D29] p-4">
         <span className="text-[15px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
-          Giao diện
+          Giao diện &amp; Chủ đề màu
         </span>
         <div
           role="radiogroup"
@@ -416,6 +630,35 @@ export function SettingsView({
                 }`}
               >
                 {opt.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Bộ 6 Theme màu sắc */}
+        <div className="grid grid-cols-3 gap-2 pt-1">
+          {ACCENT_THEMES.map((t) => {
+            const active = accentTheme === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => onChangeAccentTheme(t.id)}
+                className={`flex items-center gap-2 rounded-[12px] border px-2.5 py-2 text-left transition-all ${
+                  active
+                    ? 'border-[#1C1B29] dark:border-white bg-[#F6F5FB] dark:bg-[#262436] font-bold'
+                    : 'border-[#ECEAF3] dark:border-[#2A2838] bg-[#F9F8FC] dark:bg-[#171622] font-medium'
+                }`}
+              >
+                <span
+                  className="flex h-5 w-5 flex-none items-center justify-center rounded-full text-white"
+                  style={{ backgroundColor: t.swatch }}
+                >
+                  {active && <Check className="h-3 w-3" strokeWidth={3} />}
+                </span>
+                <span className="truncate text-[12px] text-[#1C1B29] dark:text-[#F2F1F8]">
+                  {t.name}
+                </span>
               </button>
             );
           })}

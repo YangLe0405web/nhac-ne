@@ -6,6 +6,7 @@ import {
   formatVietnameseHeaderDate,
   getTodayDateString,
 } from '../lib/dateUtils';
+import { getActiveRingtoneLabel } from '../lib/ringtoneStorage';
 import type { Category, Task } from '../types/task';
 
 interface AlarmOverlayProps {
@@ -59,9 +60,9 @@ export function AlarmOverlay({
                 <span>Nhắc Nè · Lời nhắc</span>
               </span>
 
-              <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#C5C0E2]">
-                <Volume2 className="h-4 w-4" strokeWidth={2} />
-                <span>Chuông quân đội</span>
+              <span className="inline-flex max-w-[170px] items-center gap-1.5 text-[13px] font-medium text-[#C5C0E2]">
+                <Volume2 className="h-4 w-4 flex-none" strokeWidth={2} />
+                <span className="truncate">{getActiveRingtoneLabel()}</span>
               </span>
             </div>
 
