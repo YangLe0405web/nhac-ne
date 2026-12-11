@@ -12,6 +12,12 @@ import type { Task } from '../types/task';
 const ALARM_ENABLED_KEY = 'nhacne_military_alarm_enabled_v1';
 const FIRED_ALARMS_KEY = 'nhacne_fired_alarms_v1';
 const FIRED_TTL_MS = 24 * 60 * 60 * 1000; // Giữ lịch sử đã tắt 24 giờ
+const STALE_ALARM_MS = 2 * 60 * 1000; // Quá 2 phút từ giờ hẹn = thông báo cũ, KHÔNG tự reo lại
+
+export interface AlarmCallbacks {
+  onDoneTask?: (taskId: string) => void;
+  onSnoozeTask?: (taskId: string, minutes: number) => void;
+}
 
 export interface ActiveAlarm {
   id: string;
@@ -61,10 +67,16 @@ function readAlarmEnabled(): boolean {
   return true; // Mặc định BẬT chuông báo thức quân đội
 }
 
-export function useAlarmScheduler(tasks: Task[], permissionReady = true) {
+export function useAlarmScheduler(
+  tasks: Task[],
+  permissionReady = true,
+  callbacks?: AlarmCallbacks
+) {
   const [alarmEnabled, setAlarmEnabledState] = useState<boolean>(readAlarmEnabled);
   const [activeAlarm, setActiveAlarm] = useState<ActiveAlarm | null>(null);
   const firedMapRef = useRef<Record<string, number>>(readFiredAlarms());
+  const callbacksRef = useRef<AlarmCallbacks | undefined>(callbacks);
+  callbacksRef.current = callbacks;
 
   const hasFired = useCallback((key: string): boolean => {
     const ts = firedMapRef.current[key];
@@ -96,7 +108,59 @@ export function useAlarmScheduler(tasks: Task[], permissionReady = true) {
     void syncNativeMilitaryAlarms(tasks, alarmEnabled);
   }, [tasks, alarmEnabled, permissionReady]);
 
-  // Lắng nghe sự kiện bấm vào (hoặc nhận) thông báo native -> bật ngay màn hình AlarmOverlay
+  // Dọn các thông báo cũ đã qua giờ khi mở lại app để không bao giờ reo lặp
+  useEffect(() => {
+    if (!isNativeIosApp()) return;
+
+    const cleanupStaleDelivered = async () => {
+      try {
+        const delivered = await LocalNotifications.getDeliveredNotifications();
+        if (!delivered.notifications.length) return;
+        const nowMs = Date.now();
+        const stale = delivered.notifications.filter((n) => {
+          const trigMs =
+            typeof n.extra?.triggerAtMs === 'number'
+              ? (n.extra.triggerAtMs as number)
+              : null;
+          if (trigMs !== null && nowMs - trigMs > STALE_ALARM_MS) return true;
+          const taskId = typeof n.extra?.taskId === 'string' ? n.extra.taskId : null;
+          if (taskId) {
+            const matched = tasksRef.current.find((t) => t.id === taskId);
+            if (matched?.done) return true;
+            const trig = matched ? computeTaskTriggerDate(matched) : null;
+            if (trig && nowMs - trig.getTime() > STALE_ALARM_MS) return true;
+          }
+          return false;
+        });
+
+        if (stale.length > 0) {
+          for (const n of stale) {
+            const taskId = typeof n.extra?.taskId === 'string' ? n.extra.taskId : null;
+            const matched = taskId
+              ? tasksRef.current.find((t) => t.id === taskId)
+              : null;
+            if (matched) markFired(getTaskAlarmKey(matched));
+          }
+          await LocalNotifications.removeDeliveredNotifications({
+            notifications: stale,
+          });
+        }
+      } catch {
+        // ignore
+      }
+    };
+
+    void cleanupStaleDelivered();
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void cleanupStaleDelivered();
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [markFired]);
+
+  // Lắng nghe sự kiện bấm vào (hoặc nhận) thông báo native -> xử lý nút nhanh & bật AlarmOverlay
   useEffect(() => {
     if (!isNativeIosApp()) return;
 
@@ -106,7 +170,8 @@ export function useAlarmScheduler(tasks: Task[], permissionReady = true) {
         title?: string;
         extra?: Record<string, unknown>;
       },
-      fromUserTap: boolean
+      fromUserTap: boolean,
+      actionId?: string
     ) => {
       const taskId =
         typeof notification.extra?.taskId === 'string'
@@ -116,18 +181,64 @@ export function useAlarmScheduler(tasks: Task[], permissionReady = true) {
         ? tasksRef.current.find((t) => t.id === taskId) ?? null
         : null;
 
-      // Nếu việc đã hoàn thành thì không bật lại báo thức nữa
-      if (matched?.done) return;
-
       const alarmKey = matched
         ? getTaskAlarmKey(matched)
-        : `native-${notification.id ?? 'alarm'}-${Math.floor(Date.now() / 60000)}`;
+        : `native-${notification.id ?? 'alarm'}-${
+            typeof notification.extra?.triggerAtMs === 'number'
+              ? notification.extra.triggerAtMs
+              : Math.floor(Date.now() / 60000)
+          }`;
 
-      // Nếu người dùng đã tắt chuông của lần nhắc này rồi thì không tự mở lại nữa
-      if (!fromUserTap && hasFired(alarmKey)) return;
-      if (fromUserTap && hasFired(alarmKey)) {
-        // Trường hợp thông báo đã tự tắt rồi mới bấm lại vào banner cũ -> xoá banner, không reo lại
+      // 1. Xử lý các nút bấm nhanh ngay trên Màn hình khoá (không reo lại)
+      if (actionId === 'dismiss') {
+        stopMilitaryAlarm();
+        markFired(alarmKey);
+        setActiveAlarm(null);
         void LocalNotifications.removeAllDeliveredNotifications().catch(() => {});
+        return;
+      }
+      if (actionId === 'done') {
+        stopMilitaryAlarm();
+        markFired(alarmKey);
+        setActiveAlarm(null);
+        if (taskId) callbacksRef.current?.onDoneTask?.(taskId);
+        void LocalNotifications.removeAllDeliveredNotifications().catch(() => {});
+        return;
+      }
+      if (actionId === 'snooze_10') {
+        stopMilitaryAlarm();
+        markFired(alarmKey);
+        setActiveAlarm(null);
+        if (taskId) callbacksRef.current?.onSnoozeTask?.(taskId, 10);
+        void LocalNotifications.removeAllDeliveredNotifications().catch(() => {});
+        return;
+      }
+
+      // 2. Nếu việc đã hoàn thành thì dọn banner, không reo
+      if (matched?.done) {
+        void LocalNotifications.removeAllDeliveredNotifications().catch(() => {});
+        return;
+      }
+
+      // 3. Nếu thông báo đã quá 2 phút (thông báo cũ đã qua rồi) -> KHÔNG reo lại!
+      const triggerAtMs =
+        typeof notification.extra?.triggerAtMs === 'number'
+          ? (notification.extra.triggerAtMs as number)
+          : matched
+          ? computeTaskTriggerDate(matched)?.getTime() ?? null
+          : null;
+
+      if (triggerAtMs !== null && Date.now() - triggerAtMs > STALE_ALARM_MS) {
+        markFired(alarmKey);
+        void LocalNotifications.removeAllDeliveredNotifications().catch(() => {});
+        return;
+      }
+
+      // 4. Nếu người dùng đã tắt chuông của lần nhắc này rồi thì không tự mở lại nữa
+      if (hasFired(alarmKey)) {
+        if (fromUserTap) {
+          void LocalNotifications.removeAllDeliveredNotifications().catch(() => {});
+        }
         return;
       }
 
@@ -154,7 +265,7 @@ export function useAlarmScheduler(tasks: Task[], permissionReady = true) {
     const actionListenerPromise = LocalNotifications.addListener(
       'localNotificationActionPerformed',
       (event) => {
-        openOverlayFromNotification(event.notification, true);
+        openOverlayFromNotification(event.notification, true, event.actionId);
       }
     );
 
@@ -176,7 +287,12 @@ export function useAlarmScheduler(tasks: Task[], permissionReady = true) {
     if (!alarmEnabled) return;
 
     const checkDueAlarms = () => {
+      // Chỉ tự bật màn hình chuông khi app đang thực sự hiển thị trên màn hình
+      if (document.visibilityState !== 'visible') return;
       const nowMs = Date.now();
+      // Trên bản app native, cửa sổ chỉ 15 giây để tránh mở app muộn bị reo lại thông báo đã qua
+      const maxWindowMs = isNativeIosApp() ? 15_000 : 50_000;
+
       for (const task of tasks) {
         if (task.done || !task.time || task.remindOffsetMin === null) continue;
         const triggerAt = computeTaskTriggerDate(task);
@@ -185,8 +301,8 @@ export function useAlarmScheduler(tasks: Task[], permissionReady = true) {
         const diffMs = nowMs - triggerAt.getTime();
         const key = getTaskAlarmKey(task);
 
-        // Kích hoạt nếu vừa đến giờ trong khoảng 0..55 giây và chưa từng kêu/tắt
-        if (diffMs >= 0 && diffMs <= 55_000 && !hasFired(key)) {
+        // Kích hoạt nếu vừa đến giờ trong khoảng cho phép và chưa từng kêu/tắt
+        if (diffMs >= 0 && diffMs <= maxWindowMs && !hasFired(key)) {
           markFired(key);
           startMilitaryAlarm();
           setActiveAlarm({

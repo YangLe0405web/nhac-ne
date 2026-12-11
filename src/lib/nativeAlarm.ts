@@ -3,6 +3,9 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import type { Task } from '../types/task';
 
 const ANDROID_ALARM_CHANNEL_ID = 'nhacne_military_alarm_v2';
+export const NATIVE_ALARM_ACTION_TYPE_ID = 'NHACNE_ALARM_ACTIONS';
+
+let actionTypesRegistered = false;
 
 export function isNativeIosApp(): boolean {
   return Capacitor.isNativePlatform();
@@ -13,6 +16,27 @@ function getPlatformSoundFile(): string {
   return Capacitor.getPlatform() === 'android'
     ? 'military_alarm.wav'
     : 'military-alarm.wav';
+}
+
+export async function ensureNativeAlarmActionTypes(): Promise<void> {
+  if (!isNativeIosApp() || actionTypesRegistered) return;
+  try {
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: NATIVE_ALARM_ACTION_TYPE_ID,
+          actions: [
+            { id: 'done', title: '✓ Đã xong', foreground: false },
+            { id: 'snooze_10', title: '⏰ Hoãn 10 phút', foreground: false },
+            { id: 'dismiss', title: '🔇 Tắt chuông', destructive: true, foreground: false },
+          ],
+        },
+      ],
+    });
+    actionTypesRegistered = true;
+  } catch {
+    // ignore
+  }
 }
 
 async function ensureAndroidAlarmChannel(): Promise<void> {
@@ -86,6 +110,7 @@ export async function scheduleNativeTestNotification(): Promise<void> {
   }
 
   await ensureAndroidAlarmChannel();
+  await ensureNativeAlarmActionTypes();
 
   let granted = await checkNativeAlarmPermission();
   if (!granted) {
@@ -100,16 +125,25 @@ export async function scheduleNativeTestNotification(): Promise<void> {
   const triggerAt = new Date(Date.now() + 5000);
   const isAndroid = Capacitor.getPlatform() === 'android';
 
+  const testPayload = {
+    id: 999999,
+    title: '🎺 Nhắc Nè · Thử chuông quân đội',
+    body: 'Giữ thông báo để Tắt chuông, hoặc bấm vào để mở màn hình báo thức!',
+    sound: getPlatformSoundFile(),
+    channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
+    actionTypeId: NATIVE_ALARM_ACTION_TYPE_ID,
+    extra: {
+      isTest: true,
+      triggerAtMs: triggerAt.getTime(),
+    },
+  };
+
   try {
     await LocalNotifications.schedule({
       notifications: [
         {
-          id: 999999,
-          title: '🎺 Nhắc Nè · Thử chuông quân đội',
-          body: 'Thông báo khi khoá màn hình đang hoạt động bình thường!',
+          ...testPayload,
           schedule: { at: triggerAt, allowWhileIdle: true },
-          sound: getPlatformSoundFile(),
-          channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
         },
       ],
     });
@@ -118,12 +152,8 @@ export async function scheduleNativeTestNotification(): Promise<void> {
     await LocalNotifications.schedule({
       notifications: [
         {
-          id: 999999,
-          title: '🎺 Nhắc Nè · Thử chuông quân đội',
-          body: 'Thông báo khi khoá màn hình đang hoạt động bình thường!',
+          ...testPayload,
           schedule: { at: triggerAt, allowWhileIdle: false },
-          sound: getPlatformSoundFile(),
-          channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
         },
       ],
     });
@@ -142,6 +172,7 @@ export async function syncNativeMilitaryAlarms(
 
   try {
     await ensureAndroidAlarmChannel();
+    await ensureNativeAlarmActionTypes();
 
     const pending = await LocalNotifications.getPending();
     const toCancel = pending.notifications.filter((n) => n.id !== 999999);
@@ -171,14 +202,16 @@ export async function syncNativeMilitaryAlarms(
           id: hashTaskId(task.id),
           title: `🎺 Báo thức: ${task.title}`,
           body: task.time
-            ? `Đến giờ ${task.time} rồi! Mở Nhắc Nè để tắt chuông.`
+            ? `Đến giờ ${task.time} rồi! Bấm vào hoặc giữ thông báo để Tắt / Hoãn.`
             : 'Đã đến giờ thực hiện công việc này!',
           schedule: { at: triggerAt, allowWhileIdle: true },
           sound: soundFile,
           channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
+          actionTypeId: NATIVE_ALARM_ACTION_TYPE_ID,
           extra: {
             taskId: task.id,
             date: task.date,
+            triggerAtMs: triggerAt.getTime(),
           },
         };
       })

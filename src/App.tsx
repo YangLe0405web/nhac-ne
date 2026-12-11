@@ -202,6 +202,38 @@ export function App() {
     sendTestPush,
   } = usePushNotifications(user?.id ?? null, notifyMessage);
 
+  const handleLockScreenDone = useCallback(
+    (taskId: string) => {
+      const target = tasks.find((t) => t.id === taskId);
+      if (target && !target.done) {
+        void toggleTaskDone(target);
+        showToast({ message: `Đã hoàn thành "${target.title}" ✓` }, 3000);
+      }
+    },
+    [tasks, toggleTaskDone, showToast]
+  );
+
+  const handleLockScreenSnooze = useCallback(
+    (taskId: string, minutes: number) => {
+      const target = tasks.find((t) => t.id === taskId);
+      if (!target) return;
+      const snoozed = new Date(Date.now() + minutes * 60_000);
+      const nextTime = `${String(snoozed.getHours()).padStart(2, '0')}:${String(
+        snoozed.getMinutes()
+      ).padStart(2, '0')}`;
+      const nextDate = `${snoozed.getFullYear()}-${String(
+        snoozed.getMonth() + 1
+      ).padStart(2, '0')}-${String(snoozed.getDate()).padStart(2, '0')}`;
+      void updateTask(target.id, {
+        date: nextDate,
+        time: nextTime,
+        remindOffsetMin: 0,
+      });
+      showToast({ message: `Đã hoãn "${target.title}" sang ${nextTime}` }, 3500);
+    },
+    [tasks, updateTask, showToast]
+  );
+
   const {
     alarmEnabled,
     setAlarmEnabled,
@@ -209,7 +241,10 @@ export function App() {
     dismissAlarm,
     triggerTestAlarm,
     triggerAlarmForTask,
-  } = useAlarmScheduler(tasks, pushSubscribed);
+  } = useAlarmScheduler(tasks, pushSubscribed, {
+    onDoneTask: handleLockScreenDone,
+    onSnoozeTask: handleLockScreenSnooze,
+  });
 
   // Mở khoá audio ngay ở lần chạm đầu tiên để iOS/Chrome cho phép reo chuông khi tới giờ
   useEffect(() => {
