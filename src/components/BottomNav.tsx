@@ -1,4 +1,4 @@
-import { Calendar, Settings, Sun, Users } from 'lucide-react';
+import { Calendar, Settings, Sun, Trophy, Users } from 'lucide-react';
 import type { ActiveTab } from '../types/task';
 
 interface BottomNavProps {
@@ -10,6 +10,7 @@ const NAV_ITEMS: { id: ActiveTab; label: string; icon: typeof Sun }[] = [
   { id: 'today', label: 'Hôm nay', icon: Sun },
   { id: 'week', label: 'Tuần', icon: Calendar },
   { id: 'shared', label: 'Chung', icon: Users },
+  { id: 'leaderboard', label: 'Hạng', icon: Trophy },
   { id: 'settings', label: 'Cài đặt', icon: Settings },
 ];
 
@@ -19,7 +20,7 @@ export function BottomNav({ activeTab, onChange }: BottomNavProps) {
       aria-label="Điều hướng chính"
       className="fixed inset-x-0 bottom-0 z-40 border-t border-[#ECEAF3] dark:border-[#2A2838] bg-white dark:bg-[#1E1D29] safe-bottom"
     >
-      <div className="mx-auto grid max-w-[430px] grid-cols-4 px-2 pt-1.5 pb-2">
+      <div className="mx-auto grid max-w-[430px] grid-cols-5 px-1.5 pt-1.5 pb-2">
         {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
           const isActive = activeTab === id;
           return (

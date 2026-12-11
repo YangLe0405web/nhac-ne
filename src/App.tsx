@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlarmOverlay } from './components/AlarmOverlay';
 import { BottomNav } from './components/BottomNav';
+import { LeaderboardView } from './components/LeaderboardView';
 import { LocalMigrationModal } from './components/LocalMigrationModal';
 import { LoginScreen } from './components/LoginScreen';
 import { OnboardingScreen } from './components/OnboardingScreen';
@@ -628,6 +629,15 @@ export function App() {
               void navigator.clipboard?.writeText(link);
               showToast({ message: 'Đã sao chép link mời gửi bạn bè!' }, 3500);
             }}
+            onOpenLogin={openLoginScreen}
+          />
+        )}
+
+        {activeTab === 'leaderboard' && (
+          <LeaderboardView
+            userId={user?.id ?? null}
+            displayName={userDisplayName}
+            tasks={tasks}
             onOpenLogin={openLoginScreen}
           />
         )}

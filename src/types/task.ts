@@ -8,7 +8,7 @@ export type RepeatRule =
 
 export type ThemeMode = 'light' | 'dark' | 'system';
 
-export type ActiveTab = 'today' | 'week' | 'shared' | 'settings';
+export type ActiveTab = 'today' | 'week' | 'shared' | 'leaderboard' | 'settings';
 
 export interface Category {
   id: string;
