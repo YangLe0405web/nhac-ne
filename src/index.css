@@ -45,19 +45,21 @@
     font-family: inherit;
   }
 
-  /* Chống iOS Safari / WKWebView tự phóng to / thu nhỏ màn hình khi bấm nhập liệu */
-  input[type='text'],
-  input[type='email'],
-  input[type='date'],
-  input[type='time'],
-  textarea,
-  select {
-    font-size: 16px;
-  }
-
   button {
     cursor: pointer;
   }
+}
+
+/* Bắt buộc >= 16px (ngoài @layer base để thắng Tailwind text-[14px]/[15px]) -> chống iOS tự phóng to/thu nhỏ khi chạm ô nhập */
+input[type='text'],
+input[type='email'],
+input[type='date'],
+input[type='time'],
+input[type='search'],
+input[type='number'],
+textarea,
+select {
+  font-size: 16px !important;
 }
 
 .safe-top {
