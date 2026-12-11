@@ -17,8 +17,9 @@ const config: CapacitorConfig = {
     ],
   },
   ios: {
-    contentInset: 'automatic',
-    backgroundColor: '#F6F5FB',
+    contentInset: 'never',
+    backgroundColor: '#121119',
+    allowsLinkPreview: false,
   },
   plugins: {
     LocalNotifications: {

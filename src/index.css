@@ -15,8 +15,10 @@
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
     background-color: #F6F5FB;
     min-height: 100%;
+    touch-action: pan-y;
   }
 
   html.dark {
@@ -29,6 +31,7 @@
     background-color: #F6F5FB;
     overscroll-behavior-y: none;
     overflow-x: clip;
+    touch-action: pan-y;
   }
 
   html.dark body {
@@ -63,16 +66,6 @@
 
 .safe-bottom {
   padding-bottom: env(safe-area-inset-bottom, 0px);
-}
-
-/* Trên iOS .ipa (Capacitor contentInset: 'automatic'), WKWebView đã tự chừa tai thỏ & thanh home
-   -> bỏ padding safe-area lặp để không sinh 2 khoảng trắng thừa trên/dưới */
-html.native-ios .safe-top {
-  padding-top: 0px;
-}
-
-html.native-ios .safe-bottom {
-  padding-bottom: 0px;
 }
 
 /* Ẩn scrollbar cho dải chip trượt ngang */
