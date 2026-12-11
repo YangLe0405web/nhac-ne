@@ -6,10 +6,12 @@ import {
   type LeaderboardScope,
 } from '../hooks/useLeaderboard';
 import type { Task } from '../types/task';
+import { UserAvatar } from './UserAvatar';
 
 interface LeaderboardViewProps {
   userId: string | null;
   displayName: string;
+  avatarUrl?: string | null;
   tasks: Task[];
   onOpenLogin: () => void;
 }
@@ -29,16 +31,10 @@ const AVATAR_PALETTE = [
   { bg: '#9ED1C9', text: '#102925' },
 ];
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'NN';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
 export function LeaderboardView({
   userId,
   displayName,
+  avatarUrl,
   tasks,
   onOpenLogin,
 }: LeaderboardViewProps) {
@@ -144,9 +140,16 @@ export function LeaderboardView({
           <div className="flex flex-col items-center">
             {top2 ? (
               <>
-                <div className="flex h-[54px] w-[54px] items-center justify-center rounded-full bg-[#DDD2C4] text-[18px] font-extrabold text-[#221A14] shadow-sm">
-                  {getInitials(top2.displayName)}
-                </div>
+                <UserAvatar
+                  name={top2.displayName}
+                  avatarUrl={top2.avatarUrl}
+                  sizeClass="h-[54px] w-[54px]"
+                  textClass="text-[18px]"
+                  emojiClass="text-[28px]"
+                  fallbackBg="#DDD2C4"
+                  fallbackText="#221A14"
+                  className="shadow-sm border-2 border-[#DDD2C4]"
+                />
                 <span className="mt-2 max-w-full truncate text-[13px] font-bold text-[#1C1B29] dark:text-[#F5EFE8]">
                   {top2.displayName}
                 </span>
@@ -168,9 +171,16 @@ export function LeaderboardView({
             {top1 && (
               <>
                 <Crown className="mb-1 h-6 w-6 fill-[#F5B82E] text-[#F5B82E]" />
-                <div className="flex h-[64px] w-[64px] items-center justify-center rounded-full border-[3px] border-[#FF8F2D] bg-[#FFBA52] text-[20px] font-black text-[#221406] shadow-[0_0_24px_rgba(255,146,52,0.45)]">
-                  {getInitials(top1.displayName)}
-                </div>
+                <UserAvatar
+                  name={top1.displayName}
+                  avatarUrl={top1.avatarUrl}
+                  sizeClass="h-[64px] w-[64px]"
+                  textClass="text-[20px]"
+                  emojiClass="text-[32px]"
+                  fallbackBg="#FFBA52"
+                  fallbackText="#221406"
+                  className="border-[3px] border-[#FF8F2D] shadow-[0_0_24px_rgba(255,146,52,0.45)]"
+                />
                 <span className="mt-2 max-w-full truncate text-[13.5px] font-extrabold text-[#1C1B29] dark:text-[#FFFFFF]">
                   {top1.displayName}
                 </span>
@@ -189,9 +199,16 @@ export function LeaderboardView({
           <div className="flex flex-col items-center">
             {top3 ? (
               <>
-                <div className="flex h-[54px] w-[54px] items-center justify-center rounded-full bg-[#C69065] text-[18px] font-extrabold text-[#23140A] shadow-sm">
-                  {getInitials(top3.displayName)}
-                </div>
+                <UserAvatar
+                  name={top3.displayName}
+                  avatarUrl={top3.avatarUrl}
+                  sizeClass="h-[54px] w-[54px]"
+                  textClass="text-[18px]"
+                  emojiClass="text-[28px]"
+                  fallbackBg="#C69065"
+                  fallbackText="#23140A"
+                  className="shadow-sm border-2 border-[#C69065]"
+                />
                 <span className="mt-2 max-w-full truncate text-[13px] font-bold text-[#1C1B29] dark:text-[#F5EFE8]">
                   {top3.displayName}
                 </span>
@@ -228,12 +245,15 @@ export function LeaderboardView({
                 <span className="w-6 text-center text-[14px] font-bold text-[#8A8798] dark:text-[#9E8E80]">
                   {entry.rank}
                 </span>
-                <span
-                  className="flex h-9 w-9 flex-none items-center justify-center rounded-full text-[13px] font-extrabold"
-                  style={{ backgroundColor: palette.bg, color: palette.text }}
-                >
-                  {getInitials(entry.displayName)}
-                </span>
+                <UserAvatar
+                  name={entry.displayName}
+                  avatarUrl={entry.avatarUrl}
+                  sizeClass="h-9 w-9"
+                  textClass="text-[13px]"
+                  emojiClass="text-[20px]"
+                  fallbackBg={palette.bg}
+                  fallbackText={palette.text}
+                />
                 <span className="min-w-0 flex-1 truncate text-[14.5px] font-semibold text-[#1C1B29] dark:text-[#F6F1EC]">
                   {entry.displayName}
                   {isMe && (
@@ -271,9 +291,16 @@ export function LeaderboardView({
         <span className="w-6 text-center text-[15px] font-black">
           {myRank ?? '–'}
         </span>
-        <span className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-[#1C1107] text-[12px] font-extrabold text-white">
-          Bạn
-        </span>
+        <UserAvatar
+          name={displayName}
+          avatarUrl={myEntry?.avatarUrl ?? avatarUrl}
+          sizeClass="h-9 w-9"
+          textClass="text-[12px]"
+          emojiClass="text-[20px]"
+          fallbackBg="#1C1107"
+          fallbackText="#FFFFFF"
+          className="border-2 border-[#1C1107]/30"
+        />
         <span className="min-w-0 flex-1 truncate text-[14px] font-extrabold">
           {userId ? climbMessage : `${displayName} · Bấm để đăng nhập`}
         </span>

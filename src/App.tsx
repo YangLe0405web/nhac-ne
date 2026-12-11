@@ -115,39 +115,62 @@ export function App() {
     user?.email?.split('@')[0] ||
     'Bạn';
 
+  const googleAvatarUrl =
+    (user?.user_metadata?.avatar_url as string | undefined) ||
+    (user?.user_metadata?.picture as string | undefined) ||
+    null;
+
   const [profileName, setProfileName] = useState<string>(fallbackDisplayName);
   const [profileTimezone, setProfileTimezone] = useState<string>('Asia/Ho_Chi_Minh');
+  const [profileAvatar, setProfileAvatar] = useState<string | null>(googleAvatarUrl);
 
   useEffect(() => {
     setProfileName(fallbackDisplayName);
+    setProfileAvatar(googleAvatarUrl);
     const client = supabase;
     if (!client || !user) return;
     let active = true;
     void client
       .from('profiles')
-      .select('display_name, timezone')
+      .select('display_name, timezone, avatar_url')
       .eq('id', user.id)
       .maybeSingle()
       .then(({ data }) => {
         if (!active || !data) return;
         if (data.display_name) setProfileName(data.display_name as string);
         if (data.timezone) setProfileTimezone(data.timezone as string);
+        const savedAvatar = (data as { avatar_url?: string | null }).avatar_url;
+        if (savedAvatar) {
+          setProfileAvatar(savedAvatar);
+        } else if (googleAvatarUrl) {
+          // Tự động đồng bộ ảnh Gmail lên profiles để hiện trên Bảng xếp hạng
+          setProfileAvatar(googleAvatarUrl);
+          void client
+            .from('profiles')
+            .update({ avatar_url: googleAvatarUrl })
+            .eq('id', user.id);
+        }
       });
     return () => {
       active = false;
     };
-  }, [user, fallbackDisplayName]);
+  }, [user, fallbackDisplayName, googleAvatarUrl]);
 
   const handleUpdateProfile = useCallback(
-    async (newDisplayName: string, newTimezone: string) => {
+    async (
+      newDisplayName: string,
+      newTimezone: string,
+      newAvatarUrl?: string | null
+    ) => {
       if (!supabase || !user) return;
-      const { error } = await supabase
-        .from('profiles')
-        .upsert({
-          id: user.id,
-          display_name: newDisplayName,
-          timezone: newTimezone,
-        });
+      const resolvedAvatar =
+        newAvatarUrl !== undefined ? newAvatarUrl : profileAvatar;
+      const { error } = await supabase.from('profiles').upsert({
+        id: user.id,
+        display_name: newDisplayName,
+        timezone: newTimezone,
+        avatar_url: resolvedAvatar,
+      });
       if (error) {
         showToast({ message: 'Chưa lưu được hồ sơ, bạn thử lại nhé.' }, 3500);
         return;
@@ -161,9 +184,10 @@ export function App() {
 
       setProfileName(newDisplayName);
       setProfileTimezone(newTimezone);
+      setProfileAvatar(resolvedAvatar ?? null);
       showToast({ message: 'Đã cập nhật trang cá nhân! ✨' }, 3000);
     },
-    [user, showToast]
+    [user, profileAvatar, showToast]
   );
 
   const userDisplayName = profileName;
@@ -637,6 +661,7 @@ export function App() {
           <LeaderboardView
             userId={user?.id ?? null}
             displayName={userDisplayName}
+            avatarUrl={profileAvatar}
             tasks={tasks}
             onOpenLogin={openLoginScreen}
           />
@@ -647,6 +672,8 @@ export function App() {
             user={user}
             profileName={profileName}
             profileTimezone={profileTimezone}
+            profileAvatar={profileAvatar}
+            googleAvatarUrl={googleAvatarUrl}
             onUpdateProfile={handleUpdateProfile}
             isSupabaseConfigured={isSupabaseConfigured}
             onSignOut={signOut}

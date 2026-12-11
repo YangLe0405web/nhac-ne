@@ -9,6 +9,7 @@ export type LeaderboardScope = 'week' | 'month' | 'all';
 export interface LeaderboardEntry {
   userId: string;
   displayName: string;
+  avatarUrl: string | null;
   score: number;
   currentStreak: number;
   bestStreak: number;
@@ -73,6 +74,7 @@ export function useLeaderboard(
         (data ?? []) as Array<{
           user_id: string;
           display_name: string;
+          avatar_url?: string | null;
           score: number;
           current_streak: number;
           best_streak: number;
@@ -81,6 +83,7 @@ export function useLeaderboard(
       ).map((row) => ({
         userId: row.user_id,
         displayName: row.display_name || 'Người dùng Nhắc Nè',
+        avatarUrl: row.avatar_url ?? null,
         score: Number(row.score ?? 0),
         currentStreak: Number(row.current_streak ?? 0),
         bestStreak: Number(row.best_streak ?? 0),

@@ -31,12 +31,19 @@ import {
   type RingtoneId,
 } from '../lib/ringtoneStorage';
 import type { Category, ThemeMode } from '../types/task';
+import { PET_AVATARS, UserAvatar } from './UserAvatar';
 
 interface SettingsViewProps {
   user: User | null;
   profileName: string;
   profileTimezone: string;
-  onUpdateProfile: (displayName: string, timezone: string) => Promise<void>;
+  profileAvatar: string | null;
+  googleAvatarUrl: string | null;
+  onUpdateProfile: (
+    displayName: string,
+    timezone: string,
+    avatarUrl?: string | null
+  ) => Promise<void>;
   isSupabaseConfigured: boolean;
   onSignOut: () => Promise<void>;
   onOpenLogin: () => void;
@@ -77,17 +84,12 @@ const PRESET_COLORS = [
   '#D97706',
 ];
 
-function getInitials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return 'NN';
-  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
-  return (words[0][0] + words[words.length - 1][0]).toUpperCase();
-}
-
 export function SettingsView({
   user,
   profileName,
   profileTimezone,
+  profileAvatar,
+  googleAvatarUrl,
   onUpdateProfile,
   isSupabaseConfigured,
   onSignOut,
@@ -120,6 +122,7 @@ export function SettingsView({
   const [showProfileEdit, setShowProfileEdit] = useState(false);
   const [editDisplayName, setEditDisplayName] = useState(profileName);
   const [editTimezone, setEditTimezone] = useState(profileTimezone);
+  const [editAvatar, setEditAvatar] = useState<string | null>(profileAvatar);
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [showCategories, setShowCategories] = useState(false);
@@ -206,7 +209,7 @@ export function SettingsView({
     if (!editDisplayName.trim()) return;
     setSavingProfile(true);
     try {
-      await onUpdateProfile(editDisplayName.trim(), editTimezone);
+      await onUpdateProfile(editDisplayName.trim(), editTimezone, editAvatar);
       setShowProfileEdit(false);
     } finally {
       setSavingProfile(false);
@@ -262,6 +265,7 @@ export function SettingsView({
             if (user) {
               setEditDisplayName(profileName);
               setEditTimezone(profileTimezone);
+              setEditAvatar(profileAvatar);
               setShowProfileEdit((v) => !v);
             } else if (isSupabaseConfigured) {
               onOpenLogin();
@@ -273,9 +277,13 @@ export function SettingsView({
           }}
           className="flex w-full items-center gap-3 border-0 bg-transparent p-3.5 text-left"
         >
-          <span className="flex h-12 w-12 flex-none items-center justify-center rounded-full bg-[#EFEDFD] dark:bg-[#2B2650] text-[17px] font-bold text-[#4335C9] dark:text-[#C4BDFF]">
-            {user ? getInitials(displayName) : 'NN'}
-          </span>
+          <UserAvatar
+            name={user ? displayName : 'NN'}
+            avatarUrl={user ? profileAvatar : null}
+            sizeClass="h-12 w-12"
+            textClass="text-[17px]"
+            emojiClass="text-[26px]"
+          />
           <span className="flex flex-1 flex-col gap-[2px] min-w-0">
             <span className="text-[16px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8] truncate">
               {displayName}
@@ -296,6 +304,55 @@ export function SettingsView({
             onSubmit={handleSaveProfile}
             className="flex flex-col gap-3 border-t border-[#F1F0F6] dark:border-[#2A2838] bg-[#F9F8FC] dark:bg-[#171622] p-4"
           >
+            {/* Bộ chọn ảnh đại diện: Ảnh Gmail hoặc 8 thú cưng có sẵn */}
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="text-[12px] font-semibold text-[#4A475C] dark:text-[#C4C1D6]">
+                  Ảnh đại diện (hiện trên Bảng xếp hạng)
+                </span>
+                {googleAvatarUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setEditAvatar(googleAvatarUrl)}
+                    className={`rounded-full border-0 px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                      editAvatar === googleAvatarUrl
+                        ? 'bg-[#5B4FE0] text-white dark:bg-[#6A5CF5]'
+                        : 'bg-[#EFEDFD] text-[#5B4FE0] dark:bg-[#2B2650] dark:text-[#C4BDFF]'
+                    }`}
+                  >
+                    Dùng ảnh Gmail
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-4 gap-2">
+                {PET_AVATARS.map((pet) => {
+                  const active = editAvatar === pet.id;
+                  return (
+                    <button
+                      key={pet.id}
+                      type="button"
+                      onClick={() => setEditAvatar(pet.id)}
+                      className={`flex flex-col items-center gap-1 rounded-[14px] border p-2 transition-all ${
+                        active
+                          ? 'border-[#5B4FE0] bg-[#EFEDFD] dark:border-[#6A5CF5] dark:bg-[#2B2650]'
+                          : 'border-[#E4E2EE] dark:border-[#2A2838] bg-white dark:bg-[#1E1D29]'
+                      }`}
+                    >
+                      <span
+                        style={{ backgroundColor: pet.bg }}
+                        className="flex h-10 w-10 items-center justify-center rounded-full text-[22px]"
+                      >
+                        {pet.emoji}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
+                        {pet.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="profile-name"
