@@ -15,15 +15,24 @@
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
-    overflow-x: hidden;
-    width: 100%;
+    background-color: #F6F5FB;
+    min-height: 100%;
+  }
+
+  html.dark {
+    background-color: #121119;
   }
 
   body {
     margin: 0;
+    min-height: 100dvh;
+    background-color: #F6F5FB;
     overscroll-behavior-y: none;
-    overflow-x: hidden;
-    width: 100%;
+    overflow-x: clip;
+  }
+
+  html.dark body {
+    background-color: #121119;
   }
 
   button,

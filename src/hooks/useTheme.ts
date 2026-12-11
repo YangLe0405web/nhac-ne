@@ -74,9 +74,6 @@ export function useTheme() {
     const root = document.documentElement;
     root.dataset.accent = accentTheme;
 
-    const activePreset =
-      ACCENT_THEMES.find((t) => t.id === accentTheme) ?? ACCENT_THEMES[0];
-
     const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
     const applyTheme = () => {
@@ -86,10 +83,7 @@ export function useTheme() {
 
       const metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
-        metaTheme.setAttribute(
-          'content',
-          isDark ? '#121119' : activePreset.swatch
-        );
+        metaTheme.setAttribute('content', isDark ? '#121119' : '#F6F5FB');
       }
     };
 
