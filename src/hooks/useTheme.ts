@@ -8,7 +8,7 @@ export type AccentThemeId =
   | 'emerald'
   | 'rose'
   | 'amber'
-  | 'ink';
+  | 'teal';
 
 export interface AccentThemePreset {
   id: AccentThemeId;
@@ -23,7 +23,7 @@ export const ACCENT_THEMES: AccentThemePreset[] = [
   { id: 'emerald', name: 'Xanh Ngọc Bích', swatch: '#0F9D6E', swatchDark: '#10B981' },
   { id: 'rose', name: 'Hồng Anh Đào', swatch: '#E11D6D', swatchDark: '#F43F8E' },
   { id: 'amber', name: 'Cam Hoàng Hôn', swatch: '#EA580C', swatchDark: '#F97316' },
-  { id: 'ink', name: 'Đen Tối Giản', swatch: '#27272A', swatchDark: '#71717A' },
+  { id: 'teal', name: 'Xanh Cổ Vịt', swatch: '#0D9488', swatchDark: '#14B8A6' },
 ];
 
 const THEME_STORAGE_KEY = 'nhacne_theme_v1';
@@ -50,7 +50,7 @@ function readInitialAccent(): AccentThemeId {
       saved === 'emerald' ||
       saved === 'rose' ||
       saved === 'amber' ||
-      saved === 'ink'
+      saved === 'teal'
     ) {
       return saved;
     }

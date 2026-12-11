@@ -116,37 +116,38 @@ select {
   --nhacne-accent-text-dark: #FDBA74;
 }
 
-:root[data-accent='ink'] {
-  --nhacne-accent: #27272A;
-  --nhacne-accent-hover: #18181B;
-  --nhacne-accent-dark: #71717A;
-  --nhacne-accent-soft: #EFEFF2;
-  --nhacne-accent-soft-dark: #2B2B33;
-  --nhacne-accent-text-dark: #E4E4E7;
+:root[data-accent='teal'] {
+  --nhacne-accent: #0D9488;
+  --nhacne-accent-hover: #0F766E;
+  --nhacne-accent-dark: #14B8A6;
+  --nhacne-accent-soft: #E6F8F6;
+  --nhacne-accent-soft-dark: #133936;
+  --nhacne-accent-text-dark: #5EEAD4;
 }
 
-/* Tự động đổi màu toàn bộ thành phần nhấn khi chọn Theme khác Lavender */
-:root[data-accent]:not([data-accent='lavender']) [class*='bg-[#5B4FE0]'] {
+/* Tự động đổi màu thành phần nhấn khi chọn Theme khác Lavender
+   (loại trừ các class có độ mờ /0.03, /50... để KHÔNG làm đậm đặc cột Thời khoá biểu) */
+:root[data-accent]:not([data-accent='lavender']) [class*='bg-[#5B4FE0]']:not([class*='bg-[#5B4FE0]/']) {
   background-color: var(--nhacne-accent) !important;
 }
-:root[data-accent]:not([data-accent='lavender']) [class*='text-[#5B4FE0]'],
-:root[data-accent]:not([data-accent='lavender']) [class*='text-[#4335C9]'] {
+:root[data-accent]:not([data-accent='lavender']) [class*='text-[#5B4FE0]']:not([class*='text-[#5B4FE0]/']),
+:root[data-accent]:not([data-accent='lavender']) [class*='text-[#4335C9]']:not([class*='text-[#4335C9]/']) {
   color: var(--nhacne-accent) !important;
 }
-:root[data-accent]:not([data-accent='lavender']) [class*='border-[#5B4FE0]'] {
+:root[data-accent]:not([data-accent='lavender']) [class*='border-[#5B4FE0]']:not([class*='border-[#5B4FE0]/']) {
   border-color: var(--nhacne-accent) !important;
 }
-:root[data-accent]:not([data-accent='lavender']) [class*='bg-[#EFEDFD]'] {
+:root[data-accent]:not([data-accent='lavender']) [class*='bg-[#EFEDFD]']:not([class*='bg-[#EFEDFD]/']) {
   background-color: var(--nhacne-accent-soft) !important;
 }
 
-:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:bg-[#6A5CF5]'] {
+:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:bg-[#6A5CF5]']:not([class*='dark:bg-[#6A5CF5]/']) {
   background-color: var(--nhacne-accent-dark) !important;
 }
-:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:text-[#C4BDFF]'],
-:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:text-[#9D92FF]'] {
+:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:text-[#C4BDFF]']:not([class*='dark:text-[#C4BDFF]/']),
+:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:text-[#9D92FF]']:not([class*='dark:text-[#9D92FF]/']) {
   color: var(--nhacne-accent-text-dark) !important;
 }
-:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:bg-[#2B2650]'] {
+:root.dark[data-accent]:not([data-accent='lavender']) [class*='dark:bg-[#2B2650]']:not([class*='dark:bg-[#2B2650]/']) {
   background-color: var(--nhacne-accent-soft-dark) !important;
 }

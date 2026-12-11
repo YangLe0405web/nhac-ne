@@ -635,33 +635,42 @@ export function SettingsView({
           })}
         </div>
 
-        {/* Bộ 6 Theme màu sắc */}
-        <div className="grid grid-cols-3 gap-2 pt-1">
-          {ACCENT_THEMES.map((t) => {
-            const active = accentTheme === t.id;
-            return (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => onChangeAccentTheme(t.id)}
-                className={`flex items-center gap-2 rounded-[12px] border px-2.5 py-2 text-left transition-all ${
-                  active
-                    ? 'border-[#1C1B29] dark:border-white bg-[#F6F5FB] dark:bg-[#262436] font-bold'
-                    : 'border-[#ECEAF3] dark:border-[#2A2838] bg-[#F9F8FC] dark:bg-[#171622] font-medium'
-                }`}
-              >
-                <span
-                  className="flex h-5 w-5 flex-none items-center justify-center rounded-full text-white"
-                  style={{ backgroundColor: t.swatch }}
+        {/* Bộ 6 Theme màu sắc dạng vòng tròn tinh gọn, sang trọng */}
+        <div className="flex flex-col gap-2 pt-1">
+          <div className="flex items-center justify-between">
+            <span className="text-[12.5px] font-medium text-[#6B6880] dark:text-[#A3A0B8]">
+              Màu chủ đạo
+            </span>
+            <span className="text-[12.5px] font-semibold text-[#1C1B29] dark:text-[#F2F1F8]">
+              {ACCENT_THEMES.find((t) => t.id === accentTheme)?.name ??
+                'Tím Lavender'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-[14px] bg-[#F6F5FB] dark:bg-[#121119] px-3 py-2.5">
+            {ACCENT_THEMES.map((t) => {
+              const active = accentTheme === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  aria-label={t.name}
+                  title={t.name}
+                  onClick={() => onChangeAccentTheme(t.id)}
+                  style={{
+                    backgroundColor: t.swatch,
+                    boxShadow: active
+                      ? `0 0 0 2.5px #FFFFFF, 0 0 0 4.5px ${t.swatch}`
+                      : undefined,
+                  }}
+                  className={`flex h-9 w-9 flex-none items-center justify-center rounded-full border-0 text-white transition-transform active:scale-95 ${
+                    active ? 'scale-105' : 'opacity-85 hover:opacity-100'
+                  }`}
                 >
-                  {active && <Check className="h-3 w-3" strokeWidth={3} />}
-                </span>
-                <span className="truncate text-[12px] text-[#1C1B29] dark:text-[#F2F1F8]">
-                  {t.name}
-                </span>
-              </button>
-            );
-          })}
+                  {active && <Check className="h-4 w-4" strokeWidth={3} />}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
