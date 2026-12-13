@@ -40,11 +40,17 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Embed military_alarm.wav, app icon, and Android 13+ notification permissions
+      - name: Embed military_alarm.mp3, app icon, and Android 13+ notification permissions
         run: |
-          # 1. Nhúng file chuông quân đội vào res/raw/military_alarm.wav
+          # 1. Nén chuông quân đội sang MP3 (~175KB) vào res/raw/military_alarm.mp3
+          #    (tránh giới hạn bộ đệm 1MB của Android đối với file WAV thô)
           mkdir -p android/app/src/main/res/raw
-          cp public/sounds/military-alarm.wav android/app/src/main/res/raw/military_alarm.wav
+          if command -v ffmpeg >/dev/null 2>&1; then
+            ffmpeg -y -i public/sounds/military-alarm.wav -ar 44100 -ac 2 -b:a 128k android/app/src/main/res/raw/military_alarm.mp3
+          else
+            cp public/sounds/military-alarm.wav android/app/src/main/res/raw/military_alarm.wav
+          fi
+          ls -lh android/app/src/main/res/raw/
 
           # 2. Thay icon mặc định của Capacitor bằng icon Nhắc Nè (bỏ qua mipmap-anydpi-v26 vì thư mục này dùng .xml)
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do

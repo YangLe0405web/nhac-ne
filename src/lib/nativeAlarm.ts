@@ -2,19 +2,21 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import type { Task } from '../types/task';
 
-const ANDROID_ALARM_CHANNEL_ID = 'nhacne_military_alarm_v2';
+const ANDROID_ALARM_CHANNEL_ID = 'nhacne_military_alarm_v3';
+const OLD_ANDROID_CHANNELS = ['nhacne_military_alarm', 'nhacne_military_alarm_v2'];
 export const NATIVE_ALARM_ACTION_TYPE_ID = 'NHACNE_ALARM_ACTIONS';
 
 let actionTypesRegistered = false;
+let androidChannelReady = false;
 
 export function isNativeIosApp(): boolean {
   return Capacitor.isNativePlatform();
 }
 
 function getPlatformSoundFile(): string {
-  // Android res/raw/ không cho phép dấu gạch ngang (-), dùng gạch dưới (_)
+  // Android res/raw/ dùng tên resource không đuôi (tự khớp military_alarm.mp3 / .wav); iOS giữ nguyên .wav
   return Capacitor.getPlatform() === 'android'
-    ? 'military_alarm.wav'
+    ? 'military_alarm'
     : 'military-alarm.wav';
 }
 
@@ -40,19 +42,25 @@ export async function ensureNativeAlarmActionTypes(): Promise<void> {
 }
 
 async function ensureAndroidAlarmChannel(): Promise<void> {
-  if (Capacitor.getPlatform() !== 'android') return;
+  if (Capacitor.getPlatform() !== 'android' || androidChannelReady) return;
   try {
+    // Dọn các kênh cũ (từng dùng importance: 5 không hợp lệ trên một số máy Android)
+    for (const oldId of OLD_ANDROID_CHANNELS) {
+      await LocalNotifications.deleteChannel({ id: oldId }).catch(() => {});
+    }
+    // Android 8–15: importance = 4 (IMPORTANCE_HIGH) là chuẩn chính thức cho chuông + popup màn hình khoá
     await LocalNotifications.createChannel({
       id: ANDROID_ALARM_CHANNEL_ID,
       name: 'Báo thức Nhắc Nè (Kèn quân đội)',
       description: 'Nhắc nhở công việc kèm chuông báo thức quân đội khi khoá màn hình',
-      importance: 5,
+      importance: 4,
       visibility: 1,
-      sound: 'military_alarm.wav',
+      sound: 'military_alarm',
       vibration: true,
       lights: true,
       lightColor: '#5B4FE0',
     });
+    androidChannelReady = true;
   } catch {
     // ignore
   }
@@ -132,6 +140,7 @@ export async function scheduleNativeTestNotification(): Promise<void> {
     sound: getPlatformSoundFile(),
     channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
     actionTypeId: NATIVE_ALARM_ACTION_TYPE_ID,
+    ...(isAndroid ? { foreground: true } : {}),
     extra: {
       isTest: true,
       triggerAtMs: triggerAt.getTime(),
@@ -208,6 +217,7 @@ export async function syncNativeMilitaryAlarms(
           sound: soundFile,
           channelId: isAndroid ? ANDROID_ALARM_CHANNEL_ID : undefined,
           actionTypeId: NATIVE_ALARM_ACTION_TYPE_ID,
+          ...(isAndroid ? { foreground: true } : {}),
           extra: {
             taskId: task.id,
             date: task.date,
